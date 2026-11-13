@@ -24,12 +24,19 @@
 import tkinter
 import tkinter.font
 import logging
+import importlib
 from time import sleep
 
 # Zynthian specific modules
 from zyngine import *
 from zyngine import zynthian_lv2
 from zyngine.zynthian_signal_manager import zynsigman
+from zyngine import zynthian_plugin_hostd_catalogue
+from zyngine import zynthian_plugin_hostd_estimate
+# The module: zyngine's package exports the engine class under the same name
+plugin_hostd = importlib.import_module("zyngine.zynthian_engine_plugin_hostd")
+from zyngine import zynthian_plugin_qualification
+from zyngine import zynthian_plugin_tiers
 from zyngui import zynthian_gui_config
 from zyngui.zynthian_gui_base import zynthian_gui_base
 from zyngui.zynthian_gui_selector import zynthian_gui_selector
@@ -80,6 +87,15 @@ class zynthian_gui_engine(zynthian_gui_selector):
         self.info_canvas = None
         self.engine_info_dirty = False
         self.xswipe_sens = 10
+        self.qualification = zynthian_plugin_qualification.qualification()
+        self.menu_entries = {}
+        self.list_order = "state"  # one of zynthian_plugin_tiers.ORDERS
+        self.hosted_only = False  # list only the plugins plugin-hostd runs
+        self.bar = zynthian_plugin_tiers.plugin_bar()  # what the menus offer: one of tiers.BARS
+        # The chain's figures with the highlighted plugin in it, asked of plugin-hostd off this thread
+        self.estimator = zynthian_plugin_hostd_estimate.estimator(plugin_hostd.estimate_steps)
+        self.estimate_key = None
+        self.estimate_text = ""
 
         super().__init__('Engine', True, False)
 
@@ -111,6 +127,14 @@ class zynthian_gui_engine(zynthian_gui_selector):
             padx=self.padx,
             pady=self.pady,
             sticky="news")
+
+        # One line under the lists: what the chain costs with the highlighted plugin in it
+        self.estimate_label = tkinter.Label(
+            self.main_frame, text="", anchor="w", bd=0,
+            font=("sans-serif", int(0.8 * zynthian_gui_config.font_size)),
+            bg=zynthian_gui_config.color_bg, fg=zynthian_gui_config.color_panel_tx)
+        self.estimate_label.grid(row=self.layout['rows'], column=0, columnspan=self.layout['columns'],
+                                 padx=self.padx, sticky="we")
 
         # Canvas for engine info
         self.info_canvas = tkinter.Canvas(
@@ -223,11 +247,49 @@ class zynthian_gui_engine(zynthian_gui_selector):
 
     def update_info(self):
         eng_info = self.get_info()
-        quality_stars = "★" * eng_info["QUALITY"]
+        quality_stars = "★" * eng_info.get("QUALITY", 0)
         self.info_canvas.itemconfigure(self.quality_stars_label, text=quality_stars)
         complexity_stars = "⚙️" * eng_info["COMPLEX"]
         self.info_canvas.itemconfigure(self.complexity_stars_label, text=complexity_stars)
-        self.info_canvas.itemconfigure(self.description_label, text=eng_info["DESCR"])
+        self.info_canvas.itemconfigure(self.description_label,
+                                       text=self.description_text(eng_info, self.below_bar_text(eng_info)))
+
+    @staticmethod
+    def not_working_text(eng_info):
+        why = eng_info.get("NOT_WORKING_WHY") or eng_info.get("NOT_WORKING")
+        return f"Not working: {why}" if why else ""
+
+    @staticmethod
+    def description_text(eng_info, below=None):
+        """The description the info panel shows: the engine's, then the line naming a plugin's format, which the
+        menu titles leave out, then why it does not work, or why it is below our bar."""
+        return "\n\n".join(t for t in (eng_info.get("DESCR", ""), eng_info.get("FORMAT_LINE", ""),
+                                        zynthian_gui_engine.not_working_text(eng_info), below) if t)
+
+    def jackd_settings(self):
+        """(rate, quantum) of jackd, (None, None) when it can't say."""
+        try:
+            return self.zyngui.state_manager.get_jackd_samplerate(), self.zyngui.state_manager.get_jackd_blocksize()
+        except Exception:
+            return None, None
+
+    def plugin_answer(self, eng_info):
+        """plugin-db's answer for a plugin-hostd entry at the current rate and quantum, None for any other or when
+        it has none."""
+        if not eng_info.get("URL") or eng_info.get("NOT_WORKING"):
+            return None
+        try:
+            return self.qualification.answer(eng_info["URL"], *self.jackd_settings())
+        except Exception as e:
+            logging.debug(f"No plugin-db answer for {eng_info.get('URL')} => {e}")
+            return None
+
+    def below_bar_text(self, eng_info, eng_code=None):
+        """What plugin-db says of the highlighted plugin-hostd plugin, in sentences; None for any other entry."""
+        eng_code = eng_code or (self.list_data[self.index][0] if getattr(self, "list_data", None) else None)
+        if not (eng_code or "").startswith("PH/"):
+            return None
+        return zynthian_plugin_tiers.answer_text(self.plugin_answer(eng_info))
 
     def show_details(self, eng_code=None):
         eng_info = self.get_info(eng_code)
@@ -238,6 +300,7 @@ class zynthian_gui_engine(zynthian_gui_selector):
         if self.engine_cats:
             path = path + "/" + eng_info["CAT"]
         if eng_info:
+            below = self.below_bar_text(eng_info, eng_code)
             description = eng_info["DESCR"].replace("\n", "</p>\n<p>")
             html = f"""<html>
  <head>
@@ -249,6 +312,9 @@ class zynthian_gui_engine(zynthian_gui_selector):
   <div class="engine_path">{path}</div>
   <div class="quality">Quality: <span class="stars">{"★" * eng_info["QUALITY"]}</span></div>
   <div class="complexity">Complexity: <span class="stars">{"⚙️" * eng_info["COMPLEX"]}</span></div>
+  {f'<div class="format">{eng_info["FORMAT_LINE"]}</div>' if eng_info.get("FORMAT_LINE") else ""}
+  {f'<div class="not_working">{self.not_working_text(eng_info)}</div>' if self.not_working_text(eng_info) else ""}
+  {f'<div class="below_bar">{below}</div>' if below else ""}
   <p class="description">{description}</p>
  </body>
 </html>
@@ -264,6 +330,10 @@ class zynthian_gui_engine(zynthian_gui_selector):
                 self.engines_by_cat["Other"].pop(exclude)
             except:
                 pass
+        # Each menu as qualification orders it; a category whose plugins are all hidden goes too
+        self.menu_entries = self.qualified_entries(self.engines_by_cat)
+        self.engines_by_cat = {cat: engines for cat, engines in self.engines_by_cat.items()
+                               if self.menu_entries[cat] or not engines}
         self.engine_cats = list(self.engines_by_cat.keys())
         self.cat_index = min(self.cat_index, len(self.engine_cats) - 1)
         # Fill category list
@@ -284,6 +354,21 @@ class zynthian_gui_engine(zynthian_gui_selector):
             size -= 1
             font.configure(size=size)
         self.listbox2.configure(font=(zynthian_gui_config.font_family, size))
+
+    def qualified_entries(self, engines_by_cat):
+        """{cat: [(engine, text, style)]}: the plugins tagged with plugin-db's words for them at the current rate
+        and quantum, in the chosen order, the ones the bar does not offer dropped. Plain titles in their own order
+        if plugin-db can't be asked."""
+        rate, quantum = self.jackd_settings()
+        try:
+            q = self.qualification.refresh()
+            return {cat: zynthian_plugin_tiers.menu_entries(engines, lambda url: q.answer(url, rate, quantum),
+                                                             self.bar, self.list_order, self.hosted_only)
+                    for cat, engines in engines_by_cat.items()}
+        except Exception as e:
+            logging.error(f"Can't ask plugin-db about the plugins => {e}")
+            return {cat: [(eng, info["TITLE"], False) for eng, info in engines.items()]
+                    for cat, engines in engines_by_cat.items()}
 
     def recall_context_index(self):
         try:
@@ -314,20 +399,26 @@ class zynthian_gui_engine(zynthian_gui_selector):
         if self.proc_type in ("MIDI Tool", "Audio Effect"):
             self.list_data.append(("None", 0, "None", "None"))
 
+        greyed = []
+        below = []
         if self.engine_cats:
             # Fill engine list
             cat = self.engine_cats[self.cat_index]
             engines_info = self.engines_by_cat[cat]
-            for eng in engines_info:
+            for eng, text, grey in self.menu_entries[cat]:
                 i = len(self.list_data)
                 info = engines_info[eng]
+                if grey == zynthian_plugin_tiers.BELOW:
+                    below.append(i)
+                elif grey:
+                    greyed.append(i)
                 if self.show_all:
                     if info["ENABLED"]:
-                        self.list_data.append((eng, i, "\u2612 " + info["TITLE"], info["NAME"]))
+                        self.list_data.append((eng, i, "\u2612 " + text, info["NAME"]))
                     else:
-                        self.list_data.append((eng, i, "\u2610 " + info["TITLE"], info["NAME"]))
+                        self.list_data.append((eng, i, "\u2610 " + text, info["NAME"]))
                 else:
-                    self.list_data.append((eng, i, info["TITLE"], info["NAME"]))
+                    self.list_data.append((eng, i, text, info["NAME"]))
 
         # Display help if no engines are enabled ...
         if len(self.list_data) == 0:
@@ -339,11 +430,47 @@ class zynthian_gui_engine(zynthian_gui_selector):
             self.engine_info_dirty = False
 
         super().fill_list()
+        for i in greyed:
+            self.listbox.itemconfig(i, {'fg': zynthian_gui_config.color_tx_off})
+        for i in below:
+            self.listbox.itemconfig(i, {'fg': zynthian_gui_config.color_warn})
 
     def select(self, index=None, set_zctrl=True):
         super().select(index, set_zctrl)
         self.update_info()
         self.update_context_index()
+        self.ask_estimate()
+
+    def ask_estimate(self):
+        """The chain's figures with the highlighted plugin in it, asked of plugin-hostd while the highlight
+        rests; the answer is shown when it comes, and the list is never waited for."""
+        refs = []
+        try:
+            fmt = plugin_hostd.audio_format(self.zyngui.state_manager)
+            status = self.zyngui.modify_chain_status
+            if fmt and not self.show_all and self.list_data and self.list_data[self.index][0]:
+                eng_code = self.list_data[self.index][0]
+                chain = self.chain_manager.get_chain(status["chain_id"]) if "chain_id" in status else None
+                refs = plugin_hostd.menu_refs(
+                    chain, eng_code, self.chain_manager.engine_info[eng_code], status.get("processor"))
+        except Exception as e:
+            logging.debug(f"No chain figures for the highlighted plugin => {e}")
+        self.estimate_key = (self.proc_type, self.cat_index, self.index, tuple(refs))
+        self.set_estimate_text("")
+        if refs:
+            self.estimator.request(self.estimate_key, fmt[0], fmt[1], refs)
+            self.main_frame.after(150, self.poll_estimate)
+
+    def poll_estimate(self):
+        result = self.estimator.result
+        if result and result[0] == self.estimate_key:
+            self.set_estimate_text(result[1] or "")
+        elif self.shown and self.estimate_key[3]:
+            self.main_frame.after(150, self.poll_estimate)
+
+    def set_estimate_text(self, text):
+        self.estimate_text = text
+        self.estimate_label.configure(text=text)
 
     def select_action(self, i, t='S'):
         if t == 'S':
@@ -351,29 +478,84 @@ class zynthian_gui_engine(zynthian_gui_selector):
                 engine = self.list_data[i][0]
                 if self.show_all:
                     info = self.chain_manager.engine_info[engine]
-                    info['ENABLED'] = not info['ENABLED']
+                    zynthian_plugin_hostd_catalogue.set_enabled(self.chain_manager.engine_info, engine, not info['ENABLED'])
                     if info['EDIT'] == 0:
                         info['EDIT'] = 1
                     self.engine_info_dirty = True
                     self.update_list()
                 else:
-                    self.zyngui.modify_chain_status["engine"] = engine
-                    if "chain_id" in self.zyngui.modify_chain_status:
-                        # Modifying existing chain
-                        pass
-                    else:
-                        # Adding engine to new chain
-                        if engine == "AP":
-                            # TODO: Better done with engine flag
-                            self.zyngui.modify_chain_status["audio_thru"] = False
-                        if self.zyngui.modify_chain_status["type"] in ("Audio Effect", "Audio Generator") and not self.zyngui.modify_chain_status["midi_thru"]:
-                            self.zyngui.modify_chain_status["midi_chan"] = None
-                    self.zyngui.modify_chain()
+                    self.choose_engine(engine)
         elif t == 'B':
             if not self.back_action():
                 self.show_all = True
                 self.get_engines_by_cat()
                 self.update_list()
+
+    def choose_engine(self, engine):
+        self.zyngui.modify_chain_status["engine"] = engine
+        if "chain_id" in self.zyngui.modify_chain_status:
+            # Modifying existing chain
+            pass
+        else:
+            # Adding engine to new chain
+            if engine == "AP":
+                # TODO: Better done with engine flag
+                self.zyngui.modify_chain_status["audio_thru"] = False
+            if self.zyngui.modify_chain_status["type"] in ("Audio Effect", "Audio Generator") and not self.zyngui.modify_chain_status["midi_thru"]:
+                self.zyngui.modify_chain_status["midi_chan"] = None
+        self.zyngui.modify_chain()
+
+    # --------------------------------------------------------------------------
+    # List options: the order and the plugin-hostd filter
+    # --------------------------------------------------------------------------
+
+    order_titles = {"state": "State", "name": "Name", "latency": "Latency"}
+    bar_titles = zynthian_plugin_tiers.BAR_TITLES
+
+    def show_menu(self):
+        if not zynthian_plugin_tiers.BARS:
+            # without plugin-db's reader the list has no states, figures or bar to choose: the main menu, as before
+            self.zyngui.show_screen("main_menu")
+            return
+        options = {"Sort by": None}
+        for order, title in self.order_titles.items():
+            mark = "\u2612" if order == self.list_order else "\u2610"
+            options[f"{mark} {title}"] = ("order", order)
+        options["Filter"] = None
+        mark = "\u2612" if self.hosted_only else "\u2610"
+        options[f"{mark} plugin-hostd plugins only"] = ("hosted_only", not self.hosted_only)
+        options["Plugins offered"] = None
+        for bar, title in self.bar_titles.items():
+            mark = "\u2612" if bar == self.bar else "\u2610"
+            options[f"{mark} {title}"] = ("bar", bar)
+        self.zyngui.screens['option'].config("Plugin list", options, self.list_options_cb)
+        self.zyngui.show_screen('option')
+
+    def refresh_bar(self):
+        """Take the bar the configuration holds now (the admin menu may have changed it) and redraw the list."""
+        self.bar = zynthian_plugin_tiers.plugin_bar()
+        if self.shown:
+            self.get_engines_by_cat()
+            self.update_list()
+
+    def toggle_menu(self):
+        if self.shown:
+            self.show_menu()
+        elif self.zyngui.get_current_screen() == "option":
+            self.close_screen()
+
+    def list_options_cb(self, option, value):
+        what, value = value
+        if what == "order":
+            self.list_order = value
+        elif what == "bar":
+            self.bar = zynthian_plugin_tiers.set_plugin_bar(value)
+        else:
+            self.hosted_only = value
+        self.index = 0
+        self.get_engines_by_cat()
+        self.update_context_index()
+        self.update_list()
 
     def back_action(self):
         if self.show_all:
@@ -543,7 +725,7 @@ class zynthian_gui_engine(zynthian_gui_selector):
         except IndexError:
             pass
         complex = ["No", "Minimal", "Low", "Medium", "High", "Maximum"][eng_info["COMPLEX"]]
-        self.zyngui.tts.announce(f"{eng_info['QUALITY']} stars. {complex} complexity. {eng_info['DESCR']}", False, False, False)
+        self.zyngui.tts.announce(f"{eng_info['QUALITY']} stars. {complex} complexity. {self.description_text(eng_info)}", False, False, False)
         self.zyngui.tts.announce(f"{self.index + 1} of {len(self.list_data)}", False, False, False)
 
 # ------------------------------------------------------------------------------
