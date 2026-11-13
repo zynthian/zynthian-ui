@@ -12,7 +12,7 @@
         "kind": "number",
         "symbol": "master",
         "name": "Master",
-        "unit": "db",
+        "unit": "dB",
         "scale": "linear",
         "step": 0,
         "min": -20,
@@ -23,7 +23,7 @@
         "kind": "number",
         "symbol": "freq1",
         "name": "Freq 1",
-        "unit": "hz",
+        "unit": "Hz",
         "scale": "log",
         "step": 0,
         "min": 20,
@@ -34,7 +34,7 @@
         "kind": "number",
         "symbol": "gain1",
         "name": "Gain 1",
-        "unit": "db",
+        "unit": "dB",
         "scale": "linear",
         "step": 0,
         "min": -20,
@@ -69,7 +69,7 @@
         "kind": "number",
         "symbol": "freq2",
         "name": "Freq 2",
-        "unit": "hz",
+        "unit": "Hz",
         "scale": "log",
         "step": 0,
         "min": 20,
@@ -80,7 +80,7 @@
         "kind": "number",
         "symbol": "gain2",
         "name": "Gain 2",
-        "unit": "db",
+        "unit": "dB",
         "scale": "linear",
         "step": 0,
         "min": -20,
@@ -115,7 +115,7 @@
         "kind": "number",
         "symbol": "freq3",
         "name": "Freq 3",
-        "unit": "hz",
+        "unit": "Hz",
         "scale": "log",
         "step": 0,
         "min": 20,
@@ -126,7 +126,7 @@
         "kind": "number",
         "symbol": "gain3",
         "name": "Gain 3",
-        "unit": "db",
+        "unit": "dB",
         "scale": "linear",
         "step": 0,
         "min": -20,
@@ -239,17 +239,73 @@
       {
         "key": "band_1",
         "labelKey": "",
-        "label": "Band 1"
-      },
-      {
-        "key": "band_2",
-        "labelKey": "",
-        "label": "Band 2"
-      },
-      {
-        "key": "band_3",
-        "labelKey": "",
-        "label": "Band 3"
+        "label": "Band",
+        "matrix": {
+          "orientation": "columns",
+          "title": "Band",
+          "heads": [
+            {
+              "label": "Band 1",
+              "on": null,
+              "edge": null
+            },
+            {
+              "label": "Band 2",
+              "on": null,
+              "edge": null
+            },
+            {
+              "label": "Band 3",
+              "on": null,
+              "edge": null
+            }
+          ],
+          "rows": [
+            {
+              "label": "",
+              "head": true
+            },
+            {
+              "label": "Freq"
+            },
+            {
+              "label": "Gain"
+            },
+            {
+              "label": "Q"
+            },
+            {
+              "label": "Width"
+            }
+          ],
+          "cells": [
+            [
+              null,
+              null,
+              null
+            ],
+            [
+              "freq1",
+              "freq2",
+              "freq3"
+            ],
+            [
+              "gain1",
+              "gain2",
+              "gain3"
+            ],
+            [
+              "q1",
+              "q2",
+              "q3"
+            ],
+            [
+              "width1",
+              "width2",
+              "width3"
+            ]
+          ]
+        }
       },
       {
         "key": "tone",
@@ -328,7 +384,7 @@
       },
       {
         "symbol": "freq2",
-        "section": "band_2",
+        "section": "band_1",
         "widget": "knob",
         "labelKey": "",
         "label": "Freq 2",
@@ -336,7 +392,7 @@
       },
       {
         "symbol": "gain2",
-        "section": "band_2",
+        "section": "band_1",
         "widget": "knob",
         "labelKey": "",
         "label": "Gain 2",
@@ -344,7 +400,7 @@
       },
       {
         "symbol": "q2",
-        "section": "band_2",
+        "section": "band_1",
         "widget": "knob",
         "labelKey": "",
         "label": "Q 2",
@@ -352,7 +408,7 @@
       },
       {
         "symbol": "width2",
-        "section": "band_2",
+        "section": "band_1",
         "widget": "knob",
         "labelKey": "",
         "label": "Width 2",
@@ -360,7 +416,7 @@
       },
       {
         "symbol": "freq3",
-        "section": "band_3",
+        "section": "band_1",
         "widget": "knob",
         "labelKey": "",
         "label": "Freq 3",
@@ -368,7 +424,7 @@
       },
       {
         "symbol": "gain3",
-        "section": "band_3",
+        "section": "band_1",
         "widget": "knob",
         "labelKey": "",
         "label": "Gain 3",
@@ -376,7 +432,7 @@
       },
       {
         "symbol": "q3",
-        "section": "band_3",
+        "section": "band_1",
         "widget": "knob",
         "labelKey": "",
         "label": "Q 3",
@@ -384,7 +440,7 @@
       },
       {
         "symbol": "width3",
-        "section": "band_3",
+        "section": "band_1",
         "widget": "knob",
         "labelKey": "",
         "label": "Width 3",
@@ -442,6 +498,24 @@
     "meters": [],
     "roles": [],
     "displays": [],
+    "words": {
+      "meters": {
+        "labelKey": "panel.label.meters",
+        "label": "Meters"
+      },
+      "more": {
+        "labelKey": "panel.label.more",
+        "label": "More"
+      },
+      "unheld": {
+        "labelKey": "panel.label.unheld",
+        "label": "unheld"
+      },
+      "gainReduction": {
+        "labelKey": "panel.label.gain.reduction",
+        "label": "Gain reduction"
+      }
+    },
     "pages": [
       {
         "section": null,
@@ -460,13 +534,13 @@
       },
       {
         "section": 1,
-        "sectionName": "Band 1",
-        "pageName": "Band 1",
+        "sectionName": "Band",
+        "pageName": "Band: Band 1",
         "ids": [
+          null,
+          null,
           "q1",
           "width1",
-          null,
-          null,
           null,
           null,
           null,
@@ -474,9 +548,9 @@
         ]
       },
       {
-        "section": 2,
-        "sectionName": "Band 2",
-        "pageName": "Band 2",
+        "section": 1,
+        "sectionName": "Band",
+        "pageName": "Band: Band 2",
         "ids": [
           "freq2",
           "gain2",
@@ -489,9 +563,9 @@
         ]
       },
       {
-        "section": 3,
-        "sectionName": "Band 3",
-        "pageName": "Band 3",
+        "section": 1,
+        "sectionName": "Band",
+        "pageName": "Band: Band 3",
         "ids": [
           "freq3",
           "gain3",
@@ -504,7 +578,7 @@
         ]
       },
       {
-        "section": 4,
+        "section": 2,
         "sectionName": "Tone",
         "pageName": "Tone",
         "ids": [

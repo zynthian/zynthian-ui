@@ -1257,9 +1257,10 @@ class test_pages(plugin_hostd_case):
         got = [(n, [s[0] if s else None for s in rows]) for n, rows in proc.engine.pages()]
         self.assertEqual(got, want, "the engine adds, reorders and drops nothing")
         self.assertEqual([k for _, k in self.screens(proc)], [k for _, k in want])
-        # Easy first, and a group is kept whole at four: Band 1's gain and frequency sit on the Easy page, its rest on its own
+        # Easy first, and a group keeps its slots at four: Band 1's gain and frequency sit on the Easy page, and its own
+        # page (named "<section>: <group>") holds the rest in the band's places, the two on Easy left blank
         self.assertEqual(got[0], ("Easy", ["master", "gain1", "freq1", None]))
-        self.assertEqual(got[1], ("Band 1", ["q1", "width1", None, None]))
+        self.assertEqual(got[1], ("Band: Band 1", [None, None, "q1", "width1"]))
 
     def test_the_surface_names_its_width_and_the_cut_follows(self):
         proc = self.eq()
@@ -1274,14 +1275,16 @@ class test_pages(plugin_hostd_case):
             shutil.copy(os.path.join(FIXTURES, f"eq.{kind}.json"), f"{base}.{kind}.json")
         with open(base + ".pages4.json") as f:
             pages = json.load(f)
-        band2 = next(p for p in pages if p["pageName"] == "Band 2")
+        band2 = next(p for p in pages if p["pageName"] == "Band: Band 2")
         band2["ids"][1] = None  # omx-panel's cut with the band's gain hidden by a governing control
         with open(base + ".pages4.json", "w") as f:
             json.dump(pages, f)
         self.serve(descriptors={"urn:test:big": base + ".descriptor.json"})
         proc = self.add(self.chain(), "PH/Big")
-        self.assertEqual(dict(self.screens(proc))["Band 2"], ["freq2", None, "q2", "width2"], "the others keep their slots")
-        self.assertEqual([z.symbol if z else None for z in proc.get_ctrl_screen("Band 2")], ["freq2", None, "q2", "width2"])
+        self.assertEqual(dict(self.screens(proc))["Band: Band 2"], ["freq2", None, "q2", "width2"],
+                         "the others keep their slots")
+        self.assertEqual([z.symbol if z else None for z in proc.get_ctrl_screen("Band: Band 2")],
+                         ["freq2", None, "q2", "width2"])
 
     REMOTE = "clap:/usr/lib/clap/test.clap#org.test.remote"
 

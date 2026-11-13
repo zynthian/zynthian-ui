@@ -87,3 +87,19 @@ def stand_in(case):
     # the cache LV2_PRESETS stands for is never stale: nothing to regenerate (a test that rewrites it patches this)
     _replace(case, LV2, "refresh_plugin_presets_cache", lambda url, name: False)
 
+
+def sabotage_tree(tmp, copied=("zyngine", "tests")):
+    """A tree in tmp that runs this suite as this one does and that a sabotage arm may break: the copied directories
+    are copies, every other entry of this tree is linked (the harness imports zynautoconnect, zyngui, zynconf...)."""
+    import os
+    import shutil
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    for name in os.listdir(root):
+        if name in (".git", "venv") or name.startswith(".pytest") or name.startswith(".ruff"):
+            continue
+        if name in copied:
+            shutil.copytree(os.path.join(root, name), os.path.join(tmp, name),
+                            ignore=shutil.ignore_patterns("__pycache__", "build"))
+        else:
+            os.symlink(os.path.join(root, name), os.path.join(tmp, name))
+    return tmp
