@@ -483,7 +483,7 @@ class zynthian_tts:
                     mixer = alsaaudio.Mixer(control=name, cardindex=idx)
                     mixer.setvolume(min(max(volume, 0), 100))
                     zynthian_gui_config.tts_volume = volume
-                    zynconf.save_config({"ZYNTHIAN_TTS_SOUNDCARD": volume}, False)
+                    zynconf.save_config({"ZYNTHIAN_TTS_VOLUME": str(volume)}, False)
                     return True
         except:
             pass
