@@ -12,7 +12,7 @@
 #                                    (a mirror, or a local http server for testing)
 
 ZYNLIBS_PREBUILT_TAG="zynlibs-prebuilt"   # GitHub release holding the assets
-ZYNLIBS_PREBUILT_FORMAT=1                 # bump when the CI build changes outside the library dirs (image, flags)
+ZYNLIBS_PREBUILT_FORMAT=2                 # bump when the CI build changes outside the library dirs (image, flags)
 ZYNLIBS_PREBUILT_UPSTREAM="zynthian/zynthian-ui"
 
 # Print the asset base name for library dir $1. Fails if its sources differ from the committed tree.

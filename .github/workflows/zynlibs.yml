@@ -35,9 +35,14 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
+      # Same library versions as the zynthian OS: it adds deb-multimedia (setup_system_*_trixie.sh in
+      # zynthian-sys), whose rubberband 4 is librubberband.so.3 where Debian's 3.x is librubberband.so.2.
       # git before checkout, so the checkout is a real repository: asset names are git tree hashes
       - name: Build tools and libraries
         run: |
+          echo "deb https://www.deb-multimedia.org trixie main non-free" > /etc/apt/sources.list.d/deb-multimedia.list
+          apt-get update -o Acquire::AllowInsecureRepositories=true
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --allow-unauthenticated deb-multimedia-keyring
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             ca-certificates git gh curl cmake build-essential pkg-config \
