@@ -1064,7 +1064,7 @@ class zynthian_gui_control(zynthian_gui_selector):
                     "Relative Mode 4 (0—63, 64—127)": [(param, 4), ["Down:0—63\nUp:64—127\nNO speed-up", None]],
                     "Learn Relative Mode": [(param, -1), ["Auto-detected from user's actions", None]]
                 }
-                self.zyngui.screens['option'].config("Select CC mode", options, self.set_cc_mode)
+                self.zyngui.screens['option'].config("Select CC mode", options, self.set_cc_mode, help_fpath="midi_cc_relative_learn.html")
                 self.zyngui.show_screen('option')
 
     def do_disable_automate(self, params):
