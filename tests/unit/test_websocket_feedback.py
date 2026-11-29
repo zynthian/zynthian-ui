@@ -90,7 +90,10 @@ def gui(top, monkeypatch):
         "dpm_global": lambda: None,
         "dpm_state": lambda: None,
         "chain_state": lambda: g.get_chain_state(),
+        "power_save": lambda: g.state_manager.power_save_mode,
     }
+    g.power_save_sent = False
+    g.state_manager.power_save_mode = False
     yield g
     # Never leave callbacks registered in the global signal manager
     g.websocket_subscriptions.clear()
@@ -165,6 +168,29 @@ def test_broadcast_reaches_only_subscribers(gui):
     gui.websocket_broadcast("wsled_state", "G,G")
     assert gui.websocket_server.to(1) == [{"wsled_state": "G,G"}]
     assert gui.websocket_server.to(2) == []
+
+
+def test_power_save_is_sent_on_change_only(gui):
+    c = connect(gui, 1)
+    gui.websocket_command(c, "/subscribe power_save")
+    assert gui.websocket_server.to(1) == [{"subscriptions": ["power_save"]}]  # Off: nothing to restore
+    gui.websocket_server.sent.clear()
+    gui.power_save_feedback()
+    assert gui.websocket_server.to(1) == []
+    gui.state_manager.power_save_mode = True
+    gui.power_save_feedback()
+    gui.power_save_feedback()
+    assert gui.websocket_server.to(1) == [{"power_save": True}]
+    gui.state_manager.power_save_mode = False
+    gui.power_save_feedback()
+    assert gui.websocket_server.to(1) == [{"power_save": True}, {"power_save": False}]
+
+
+def test_subscribing_to_power_save_while_on_sends_it(gui):
+    gui.state_manager.power_save_mode = True
+    c = connect(gui, 1)
+    gui.websocket_command(c, "/subscribe power_save")
+    assert gui.websocket_server.to(1)[0] == {"power_save": True}
 
 
 def test_subscribing_feedback_streams_schedules_their_sync(gui, top):

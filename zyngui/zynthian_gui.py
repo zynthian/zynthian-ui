@@ -258,8 +258,10 @@ class zynthian_gui:
             "screen_state": lambda: None,  # The full state is sent by the main thread after subscribing
             "dpm_global": lambda: None,  # Sent by the DPM sampling task after subscribing
             "dpm_state": lambda: None,
-            "chain_state": lambda: self.get_chain_state()
+            "chain_state": lambda: self.get_chain_state(),
+            "power_save": lambda: self.state_manager.power_save_mode
         }
+        self.power_save_sent = False  # Last power save mode sent by "power_save" feedback
         # Feedback queued for the websocket sender thread: (stream, JSON message)
         self.websocket_queue = SimpleQueue()
         # Serialize the writes to the websocket connections, done from several threads
@@ -3595,6 +3597,7 @@ class zynthian_gui:
                 j = 0
                 # Power Save Check
                 self.state_manager.power_save_check()
+                self.power_save_feedback()
             else:
                 j += 1
 
@@ -4078,6 +4081,13 @@ class zynthian_gui:
         if unknown:
             self.websocket_send(client, {"error": f"Unknown feedback stream(s): {' '.join(unknown)}. Available: {' '.join(self.websocket_feedback_streams)}"})
         self.websocket_send(client, {"subscriptions": sorted(subs)})
+
+    def power_save_feedback(self):
+        """Send "power_save" feedback when the power save mode changes, so remote views can show it (e.g. dim the screen)"""
+        psm = bool(self.state_manager.power_save_mode)
+        if psm != self.power_save_sent:
+            self.power_save_sent = psm
+            self.websocket_broadcast("power_save", psm)
 
     def websocket_has_subscribers(self, stream):
         return any(stream in subs for subs in list(self.websocket_subscriptions.values()))
