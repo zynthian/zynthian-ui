@@ -1,0 +1,67 @@
+name: zynlibs
+
+# Build the native zynlibs for the zynthian OS (Debian trixie, arm64 for the Raspberry Pi and amd64 for the
+# virtual zynthian) and publish them as assets of the "zynlibs-prebuilt" release. zynlibs/*/build.sh downloads
+# the asset built from exactly its committed sources (zynlibs/prebuilt.sh) instead of compiling on the device.
+
+on:
+  push:
+    paths:
+      - 'zynlibs/**'
+      - '.github/workflows/zynlibs.yml'
+      - '.github/scripts/zynlibs_*.sh'
+  schedule:
+    - cron: '17 3 * * 0'   # weekly prune of assets no branch or tag uses any more
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    if: github.event_name != 'schedule'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+          - arch: amd64
+            runner: ubuntu-24.04
+    name: build (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    container: debian:trixie
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      # git before checkout, so the checkout is a real repository: asset names are git tree hashes
+      - name: Build tools and libraries
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates git gh curl cmake build-essential pkg-config \
+            libjack-jackd2-dev liblo-dev libsndfile1-dev libsamplerate0-dev librubberband-dev nlohmann-json3-dev
+
+      - uses: actions/checkout@v5
+
+      - name: Build and publish
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          .github/scripts/zynlibs_publish.sh
+
+  prune:
+    needs: build
+    # not on push (prune weekly or on demand); always(): a scheduled run skips build but still prunes
+    if: always() && github.event_name != 'push'
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - name: Prune unused assets
+        run: .github/scripts/zynlibs_prune.sh
