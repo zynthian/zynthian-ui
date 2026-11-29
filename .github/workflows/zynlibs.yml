@@ -40,12 +40,16 @@ jobs:
       # git before checkout, so the checkout is a real repository: asset names are git tree hashes
       - name: Build tools and libraries
         run: |
+          set -ex
+          export DEBIAN_FRONTEND=noninteractive
+          # ca-certificates first: the bare image cannot reach the https deb-multimedia repo without it
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git gh curl cmake build-essential pkg-config
           echo "deb https://www.deb-multimedia.org trixie main non-free" > /etc/apt/sources.list.d/deb-multimedia.list
           apt-get update -o Acquire::AllowInsecureRepositories=true
-          DEBIAN_FRONTEND=noninteractive apt-get install -y --allow-unauthenticated deb-multimedia-keyring
+          apt-get install -y --allow-unauthenticated deb-multimedia-keyring
           apt-get update
-          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            ca-certificates git gh curl cmake build-essential pkg-config \
+          apt-get install -y --no-install-recommends \
             libjack-jackd2-dev liblo-dev libsndfile1-dev libsamplerate0-dev librubberband-dev nlohmann-json3-dev
 
       - uses: actions/checkout@v5
