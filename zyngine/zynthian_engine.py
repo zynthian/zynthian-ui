@@ -3,7 +3,7 @@
 #
 # zynthian_engine is the base class for the Zynthian Synth Engine
 #
-# Copyright (C) 2015-2024 Fernando Moyano <jofemodo@zynthian.org>
+# Copyright (C) 2015-2026 Fernando Moyano <jofemodo@zynthian.org>
 #
 # ******************************************************************************
 #

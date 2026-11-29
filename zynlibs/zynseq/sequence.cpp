@@ -1,6 +1,6 @@
 /*  Defines sequence class providing collection of tracks
  *
- *   Copyright (c) 2020-2025 Brian Walton
+ *   Copyright (C) 2020-2026 Brian Walton <riban@zynthian.org>
  *
  *   This program is free software; you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by

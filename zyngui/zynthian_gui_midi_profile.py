@@ -3,7 +3,7 @@
 #
 # Zynthian GUI Midi-Profile Selector Class
 #
-# Copyright (C) 2015-2017 Fernando Moyano <jofemodo@zynthian.org>
+# Copyright (C) 2015-2022 Fernando Moyano <jofemodo@zynthian.org>
 #
 # ******************************************************************************
 #

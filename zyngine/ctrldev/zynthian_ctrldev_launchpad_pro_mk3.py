@@ -3,7 +3,7 @@
 #
 # Zynthian Control Device Driver for "Novation Launchpad X"
 #
-# Copyright (C) 2015-2025 Fernando Moyano <jofemodo@zynthian.org>
+# Copyright (C) 2015-2026 Fernando Moyano <jofemodo@zynthian.org>
 #                         Brian Walton <riban@zynthian.org>
 #                         Wapata <wapata.31@gmail.com>
 #

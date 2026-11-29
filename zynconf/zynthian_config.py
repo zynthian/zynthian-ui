@@ -3,7 +3,7 @@
 #
 # Zynthian Config library and tools
 #
-# Copyright (C) 2015-2023 Fernando Moyano <jofemodo@zynthian.org>
+# Copyright (C) 2015-2026 Fernando Moyano <jofemodo@zynthian.org>
 #
 # ********************************************************************
 #

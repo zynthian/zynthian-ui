@@ -4,8 +4,8 @@
  *
  * Library providing sample clip launcher as a Jack connected device
  *
- * Copyright (C) 2025 Brian Walton <riban@zynthian.org>
- *                    Fernando Moyano <jofemodo@zynthian.org>
+ * Copyright (C) 2025-2026 Brian Walton <riban@zynthian.org>
+ *                         Fernando Moyano <jofemodo@zynthian.org>
  *
  * ******************************************************************
  *

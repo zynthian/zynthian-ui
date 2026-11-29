@@ -4,7 +4,7 @@
  *
  * Library providing step sequencer as a Jack connected device
  *
- * Copyright (C) 2020-2025 Brian Walton <riban@zynthian.org>
+ * Copyright (C) 2020-2026 Brian Walton <riban@zynthian.org>
  *
  * ******************************************************************
  *

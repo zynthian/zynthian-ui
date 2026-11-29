@@ -4,6 +4,8 @@
 # Zynthian Control Device Driver for "Novation Launchkey MK3 88"
 # Vangelis branch
 #
+# Copyright (C) 2026 Fernando Moyano <jofemodo@zynthian.org>
+#
 # ******************************************************************************
 #
 # This program is free software; you can redistribute it and/or

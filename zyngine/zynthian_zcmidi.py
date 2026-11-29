@@ -3,7 +3,7 @@
 #
 # zynthian_midi implements the MIDI functionality needed by Zynthian Synth Engine
 #
-# Copyright (C) 2015-2016 Fernando Moyano <jofemodo@zynthian.org>
+# Copyright (C) 2015-2023 Fernando Moyano <jofemodo@zynthian.org>
 #
 # ******************************************************************************
 #

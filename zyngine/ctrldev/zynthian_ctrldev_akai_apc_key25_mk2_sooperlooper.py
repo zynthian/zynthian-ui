@@ -4,7 +4,7 @@
 # Zynthian Control Device Driver for "Akai APC Key 25 mk2", with support for
 # SooperLooper functions
 #
-# Copyright (C) 2025 Niels Giesen
+# Copyright (C) 2025-2026 Niels Giesen
 #
 # ******************************************************************************
 #

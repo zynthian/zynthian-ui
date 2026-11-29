@@ -3,7 +3,7 @@
 #
 # zynthian_engine implementation for SysEx manager
 #
-# Copyright (C) 2015-2024 Fernando Moyano <jofemodo@zynthian.org>
+# Copyright (C) 2015-2025 Fernando Moyano <jofemodo@zynthian.org>
 # *******************************************************************************
 #
 # This program is free software; you can redistribute it and/or

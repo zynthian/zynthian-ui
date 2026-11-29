@@ -3,9 +3,9 @@
 #
 # zynthian_engine implementation for Pianoteq (>=v7.5)
 #
-# Copyright (C) 2023-2024 Fernando Moyano <jofemodo@zynthian.org>
-# 			  Holger Wirtz <holger@zynthian.org>
-#             Brian Walton <riban@zynthian.org>
+# Copyright (C) 2023-2026 Fernando Moyano <jofemodo@zynthian.org>
+#                         Holger Wirtz <holger@zynthian.org>
+#                         Brian Walton <riban@zynthian.org>
 #
 # ******************************************************************************
 #
