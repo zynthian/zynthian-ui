@@ -22,6 +22,7 @@
 # ******************************************************************************
 
 import os
+import copy
 import re
 import glob
 import shutil
@@ -78,6 +79,10 @@ class zynthian_engine_sfizz(zynthian_engine_sfz):
         except:
             self.num_voices = 64
             self.preload_size = 32768
+
+        self.default_ctrls = self.default_ctrls + [['voices', {'value': self.num_voices, 'value_min': 1, 'value_max': 64, 'is_integer': True}]]
+        self.default_ctrl_screens = copy.deepcopy(self.default_ctrl_screens)
+        self.default_ctrl_screens[0][1].append('voices')
 
         self.command = f"sfizz_jack --client_name '{self.jackname}' --preload_size {self.preload_size} --num_voices {self.num_voices}"
         self.command_prompt = "> "
@@ -175,6 +180,19 @@ class zynthian_engine_sfizz(zynthian_engine_sfz):
                 return False
         except:
             return False
+
+    # ---------------------------------------------------------------------------
+    # Controllers Management
+    # ---------------------------------------------------------------------------
+
+    def send_controller_value(self, zctrl):
+        if zctrl.symbol == "voices":
+            try:
+                self.proc_cmd(f"set_voices {int(zctrl.value)}")
+            except Exception as e:
+                logging.error(f"Can't set sfizz voices => {e}")
+        else:
+            super().send_controller_value(zctrl)
 
     # ---------------------------------------------------------------------------
     # API methods
