@@ -28,9 +28,19 @@
 # for that lock in show_screen after "clean all" from the main menu.
 #
 # The waits here service the Tk calls of other threads while they wait in the main thread, so those
-# threads can go on and release what the main thread waits for. Only the calls queued by other threads
-# are run while waiting: window events, timers (after) and idle callbacks wait for the main loop, so no
-# other UI code runs in the middle of the waiting code. In other threads they wait as usual.
+# threads can go on and release what the main thread waits for. The pump itself only runs the calls queued
+# by other threads: window events, timers (after) and idle callbacks wait for the main loop. In other
+# threads they wait as usual.
+#
+# BUT a queued call may itself run main-thread callbacks: update_idletasks() runs all the pending idle
+# callbacks (after_idle), and update() also runs window events and due timers, all in the main thread,
+# inside the calling thread's Tk call, while that thread still holds its locks. If such a callback then
+# waits for a lock that the calling thread holds, both wait forever (the pump can't help: the call it
+# would have to finish is the blocked one). E.g. the CUIA thread held screen_lock in show_screen and called
+# canvas.update_idletasks(), which ran busy_screen_update, which waited for screen_lock. So:
+#  - Other threads must not call update() or update_idletasks(): Tk redraws from its main loop anyway.
+#  - Main-thread callbacks (after, after_idle, event handlers) must not block on a lock that a non-main
+#    thread may hold: use acquire(blocking=False) and retry later with after().
 #
 # Use MainLoopLock for any lock that the main thread may wait for while a thread that holds it may make Tk
 # calls (directly or through code it calls, e.g. signal handlers), and join() to wait for such a thread.
