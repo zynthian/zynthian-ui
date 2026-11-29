@@ -795,7 +795,7 @@ class zynthian_gui_control(zynthian_gui_selector):
         #TODO: MIDI learning should be done by state or chain manager, not GUI.
         curproc = self.zyngui.get_current_processor()
         zctrl = self.zyngui.state_manager.get_midi_learn_zctrl()
-        self.chain_manager.clear_midi_binding(curproc, zctrl.symbol)
+        self.chain_manager.clear_zctrl_midi_binding(zctrl)
         if self.midi_learning == MIDI_LEARNING_CHAIN and curproc:
             self.chain_manager.add_midi_binding(zctrl, midi_cc, chan, zmip, curproc.chain_id)
             self.chain_manager.enable_automate_zctrl(zctrl)
@@ -821,7 +821,7 @@ class zynthian_gui_control(zynthian_gui_selector):
 
     def midi_unlearn(self, param=None):
         if param:
-            self.chain_manager.clear_midi_binding(param.processor, param.symbol)
+            self.chain_manager.clear_zctrl_midi_binding(param)
         else:
             self.chain_manager.clean_midi_binding(self.zyngui.get_current_processor())
         self.refresh_midi_bind()
