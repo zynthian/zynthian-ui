@@ -848,19 +848,29 @@ class zynthian_gui_control(zynthian_gui_selector):
         else:
             #logging.debug("No GUI zctrl#{i}!")
             return
+        info = {
+            "chain_ctrl": ["Add this parameter to the chain controllers: the first control pages of the chain, a kind of favourite parameters.", "favorite_add.png"],
+            "x_axis": ["Use this parameter for the X-axis (horizontal) of the X-Y touchpad.", "move_left_right.png"],
+            "y_axis": ["Use this parameter for the Y-axis (vertical) of the X-Y touchpad.", "move_up_down.png"],
+            "automate": ["Allow the step sequencer to record & play automation of this parameter.", "midi_settings.png"],
+            "latch": ["Momentary => Latch: a momentary button on your MIDI controller toggles this parameter on each press, instead of switching it on while pressed.", "midi_settings.png"],
+            "debounce": ["Ignore fast repeated changes (bounces) of the MIDI CC: only the last value within 20ms is applied.", "midi_settings.png"],
+            "cc_mode": ["How the MIDI CC values are interpreted: absolute (knobs, faders), absolute reversed, or relative (endless encoders). Select to change it.", "midi_settings.png"],
+            "cc_range": ["Set how the MIDI CC values (0-127) are mapped to the parameter values.", "midi_settings.png"],
+        }
         try:
             options = {}
             if zctrl.is_path:
                 title = f"Control options: {zctrl.name}"
                 if self.processors[0].chain:
                     if zctrl in self.processors[0].chain.zctrls:
-                        options["\u2612 Chain Controller"] = zctrl
+                        options["\u2612 Chain Controller"] = [zctrl, info["chain_ctrl"]]
                     else:
-                        options["\u2610 Chain Controller"] = zctrl
+                        options["\u2610 Chain Controller"] = [zctrl, info["chain_ctrl"]]
 
-                options["Clear"] = zctrl
+                options["Clear"] = [zctrl, ["Clear the path (file or directory) of this parameter.", None]]
 
-                self.zyngui.screens['option'].config(title, options, self.controller_options_cb)
+                self.zyngui.screens['option'].config(title, options, self.controller_options_cb, help_fpath="control_options.html")
                 self.zyngui.show_screen('option')
                 return
 
@@ -870,64 +880,64 @@ class zynthian_gui_control(zynthian_gui_selector):
 
                 if self.processors[0].chain:
                     if zctrl in self.processors[0].chain.zctrls:
-                        options["\u2612 Chain Controller"] = zctrl
+                        options["\u2612 Chain Controller"] = [zctrl, info["chain_ctrl"]]
                     else:
-                        options["\u2610 Chain Controller"] = zctrl
+                        options["\u2610 Chain Controller"] = [zctrl, info["chain_ctrl"]]
 
                 if not zctrl.is_toggle:
                     options["X-Y touchpad"] = None
                     # Only show X-Y if both zctrl are valid
                     if self.zyngui.state_manager.zctrl_x and self.zyngui.state_manager.zctrl_y:
-                        options["Show touchpad"] = True
+                        options["Show touchpad"] = [True, ["Show the X-Y touchpad, to control the X-axis and Y-axis parameters at the same time.", "move_left_right.png"]]
                     if self.zyngui.state_manager.zctrl_x:
                         xinfo = f" => {self.zyngui.state_manager.zctrl_x.name}"
                     else:
                         xinfo = ""
                     if zctrl == self.zyngui.state_manager.zctrl_x:
-                        options[f"\u2612 X-axis{xinfo}"] = i
+                        options[f"\u2612 X-axis{xinfo}"] = [i, info["x_axis"]]
                     else:
-                        options[f"\u2610 X-axis{xinfo}"] = i
+                        options[f"\u2610 X-axis{xinfo}"] = [i, info["x_axis"]]
                     if self.zyngui.state_manager.zctrl_y:
                         yinfo = f" => {self.zyngui.state_manager.zctrl_y.name}"
                     else:
                         yinfo = ""
                     if zctrl == self.zyngui.state_manager.zctrl_y:
-                        options[f"\u2612 Y-axis{yinfo}"] = i
+                        options[f"\u2612 Y-axis{yinfo}"] = [i, info["y_axis"]]
                     else:
-                        options[f"\u2610 Y-axis{yinfo}"] = i
+                        options[f"\u2610 Y-axis{yinfo}"] = [i, info["y_axis"]]
 
                 options["MIDI learn"] = None
                 if self.chain_manager.get_midi_binding_from_zctrl(zctrl, False, False, True, 1):
-                    options[f"\u2612 Automate"] = zctrl
+                    options[f"\u2612 Automate"] = [zctrl, info["automate"]]
                 else:
-                    options[f"\u2610 Automate"] = zctrl
+                    options[f"\u2610 Automate"] = [zctrl, info["automate"]]
                 if zctrl.is_toggle:
                     if zctrl.midi_cc_momentary_switch:
-                        options["\u2612 Momentary => Latch"] = i
+                        options["\u2612 Momentary => Latch"] = [i, info["latch"]]
                     else:
-                        options["\u2610 Momentary => Latch"] = i
+                        options["\u2610 Momentary => Latch"] = [i, info["latch"]]
                     if zctrl.midi_cc_debounce:
-                        options["\u2612 Debounce"] = i
+                        options["\u2612 Debounce"] = [i, info["debounce"]]
                     else:
-                        options["\u2610 Debounce"] = i
+                        options["\u2610 Debounce"] = [i, info["debounce"]]
                 elif ml and ml[0][1] != "automate":
                     match zctrl.midi_cc_mode:
                         case -1:
-                            options["Relative Mode learning..."] = i
-                            options["CC Value Range"] = i
+                            options["Relative Mode learning..."] = [i, info["cc_mode"]]
+                            options["CC Value Range"] = [i, info["cc_range"]]
                         case 0:
                             if zctrl.range_reversed:
-                                options["Absolute Reverse"] = i
+                                options["Absolute Reverse"] = [i, info["cc_mode"]]
                             else:
-                                options["Absolute Mode"] = i
-                            options["CC Value Range"] = i
+                                options["Absolute Mode"] = [i, info["cc_mode"]]
+                            options["CC Value Range"] = [i, info["cc_range"]]
                         case _:
-                            options[f"Relative Mode {zctrl.midi_cc_mode}"] = i
+                            options[f"Relative Mode {zctrl.midi_cc_mode}"] = [i, info["cc_mode"]]
                 if zctrl.processor:
-                    options[f"Chain learn..."] = i
-                options[f"Global learn..."] = i
+                    options["Chain learn..."] = [i, ["Learn a MIDI CC for this parameter, bound to this chain. It only reacts while this chain is selected.\n\nMove a knob/fader on your MIDI controller after selecting this.", "midi_learn.png"]]
+                options["Global learn..."] = [i, ["Learn a MIDI CC for this parameter, bound globally. It reacts whatever chain is selected.\n\nMove a knob/fader on your MIDI controller after selecting this.", "midi_learn.png"]]
                 if ml:
-                    options["Learned MIDI Inputs"] = zctrl
+                    options["Learned MIDI Inputs"] = [zctrl, ["Select the MIDI input devices the bound CC react to.", "midi_input.png"]]
             else:
                 title = "Control unlearn"
 
@@ -938,14 +948,14 @@ class zynthian_gui_control(zynthian_gui_selector):
                     ml_text = f"CH{chan + 1}, CC{cc}"
                 else:
                     ml_text = f"CC{cc}"
-                options[f"Unlearn [{ml_text}]"] = zctrl
-            options["Unlearn all controls"] = ""
+                options[f"Unlearn [{ml_text}]"] = [zctrl, ["Remove the MIDI CC binding of this parameter.", "midi_learn.png"]]
+            options["Unlearn all controls"] = ["", ["Remove the MIDI CC bindings of all the parameters of this processor (asks for confirmation).", "midi_learn.png"]]
 
             if keep_selection:
                 index = None
             else:
                 index = 0
-            self.zyngui.screens['option'].config(title, options, self.controller_options_cb, index=index)
+            self.zyngui.screens['option'].config(title, options, self.controller_options_cb, index=index, help_fpath="control_options.html")
             self.zyngui.show_screen('option')
         except Exception as e:
             logging.error(f"Can't show control options for GUI zctrl#{i} => {e}")
