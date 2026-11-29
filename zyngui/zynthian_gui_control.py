@@ -852,7 +852,7 @@ class zynthian_gui_control(zynthian_gui_selector):
             "chain_ctrl": ["Add this parameter to the chain controllers: the first control pages of the chain, a kind of favourite parameters.", "favorite_add.png"],
             "x_axis": ["Use this parameter for the X-axis (horizontal) of the X-Y touchpad.", "move_left_right.png"],
             "y_axis": ["Use this parameter for the Y-axis (vertical) of the X-Y touchpad.", "move_up_down.png"],
-            "automate": ["Allow the step sequencer to record & play automation of this parameter. It uses a free MIDI CC on the chain's MIDI channel.", "midi_settings.png"],
+            "automate": ["Allow the step sequencer to record & play automation of this parameter.", "midi_settings.png"],
             "latch": ["Momentary => Latch: a momentary button on your MIDI controller toggles this parameter on each press, instead of switching it on while pressed.", "midi_settings.png"],
             "debounce": ["Ignore fast repeated changes (bounces) of the MIDI CC: only the last value within 20ms is applied.", "midi_settings.png"],
             "cc_mode": ["How the MIDI CC values are interpreted: absolute (knobs, faders), absolute reversed, or relative (endless encoders). Select to change it.", "midi_settings.png"],
@@ -934,10 +934,10 @@ class zynthian_gui_control(zynthian_gui_selector):
                         case _:
                             options[f"Relative Mode {zctrl.midi_cc_mode}"] = [i, info["cc_mode"]]
                 if zctrl.processor:
-                    options["Chain learn..."] = [i, ["Learn a MIDI CC for this parameter, bound to this chain: it only reacts while this chain is selected.\n\nMove a knob/fader on your MIDI controller after selecting this.", "midi_learn.png"]]
-                options["Global learn..."] = [i, ["Learn a MIDI CC for this parameter, bound globally: it reacts whatever chain is selected.\n\nMove a knob/fader on your MIDI controller after selecting this.", "midi_learn.png"]]
+                    options["Chain learn..."] = [i, ["Learn a MIDI CC for this parameter, bound to this chain. It only reacts while this chain is selected.\n\nMove a knob/fader on your MIDI controller after selecting this.", "midi_learn.png"]]
+                options["Global learn..."] = [i, ["Learn a MIDI CC for this parameter, bound globally. It reacts whatever chain is selected.\n\nMove a knob/fader on your MIDI controller after selecting this.", "midi_learn.png"]]
                 if ml:
-                    options["Learned MIDI Inputs"] = [zctrl, ["Select the MIDI input devices the learned CC is accepted from.", "midi_input.png"]]
+                    options["Learned MIDI Inputs"] = [zctrl, ["Select the MIDI input devices the bound CC react to.", "midi_input.png"]]
             else:
                 title = "Control unlearn"
 
