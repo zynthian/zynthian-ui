@@ -771,6 +771,9 @@ class zynthian_gui:
             self.screens[screen].set_launcher_mode(True)
         elif screen == "alsa_mixer":
             self.state_manager.alsa_mixer_processor.refresh_controllers(params)
+            if params:
+                # Showing a subset of controls (e.g. a soundcard input): start on its first page
+                self.state_manager.alsa_mixer_processor.current_screen_index = 0
             self.current_processor = self.state_manager.alsa_mixer_processor
         elif screen == "tempo":
             self.state_manager.tempo_processor.refresh_controllers(params)
