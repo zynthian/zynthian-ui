@@ -3707,10 +3707,18 @@ class zynthian_gui:
         """Show, update or close the loading screen to match the busy state.
 
         Runs in the main (Tk) thread, so the busy thread doesn't make Tk calls for it.
+        It must not block on screen_lock: as an idle callback it may run inside a Tk call
+        (e.g. update_idletasks) of a thread that holds screen_lock, which would then wait forever
+        for its call to return. If the lock is taken, it is retried later instead.
         """
 
+        if not self.screen_lock.acquire(blocking=False):
+            # Still pending: request_busy_screen_update() doesn't queue another one meanwhile
+            self.busy_screen_pending = True
+            self.after(50, self.busy_screen_update)
+            return
         self.busy_screen_pending = False
-        with self.screen_lock:
+        try:
             # Checked under the lock: busy may have ended and another screen shown meanwhile
             if self.state_manager.is_busy():
                 busy_message = self.state_manager.get_busy_message()
@@ -3739,6 +3747,8 @@ class zynthian_gui:
                 # Another thread may have shown a new screen after ending busy (e.g. alsa_mixer from audio_in):
                 # only the loading screen is closed.
                 self.close_screen("loading")
+        finally:
+            self.screen_lock.release()
 
     def wait_close_loading(self, time=0):
         # The main thread shows and closes the loading screen: it can't wait for that
