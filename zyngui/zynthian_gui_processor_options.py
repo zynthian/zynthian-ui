@@ -135,6 +135,12 @@ class zynthian_gui_processor_options(zynthian_gui_selector_info):
             for step, title, info in compare:
                 self.list_data.append((self.compare_step, step, title, [info, "info.png"]))
 
+        spectrum = getattr(engine, "rta_options", lambda: [])()
+        if spectrum:
+            self.list_data.append((None, None, "> Spectrum"))
+            for word, title, info in spectrum:
+                self.list_data.append((self.choose_rta, word, title, [info, "info.png"]))
+
         self.list_data.append((None, None, "> Add to chain"))
         len_check = len(self.list_data)
         pos = "series" if self.processor.type in ["MIDI Synth", "MIDI Tool"] or self.processor.eng_code in ["MI", "MX"] else "parallel"
@@ -191,6 +197,10 @@ class zynthian_gui_processor_options(zynthian_gui_selector_info):
         failure = self.processor.engine.compare_step(step)
         if failure:
             self.zyngui.show_info(f"Compare: {failure}")
+        self.update_list()
+
+    def choose_rta(self, word):
+        self.processor.engine.choose_rta(word)
         self.update_list()
 
     def toggle_window(self):

@@ -5,9 +5,10 @@
 #
 # A plugin panel's description as data: which part of the panel a screen shows, the words a curve's axis and a
 # control's travel carry (omx-panel's panel domain), the curve_bind line plugin-hostd draws a display's points from and
-# the reply of curve_points, and the outputs a meter is read from. Nothing here draws or computes a point: Zynthian
-# draws in Tk (zyngui/zynthian_omx_panel_tk.py), plugin-hostd computes (omx-dsp's omx_curve_points). Standard library
-# only.
+# the reply of curve_points, the outputs a meter is read from, and the spectrum under a curve (omx-dsp-rta-read, run as the
+# panel's child, its frames handed to the view). Nothing here draws or computes a point: Zynthian draws in Tk
+# (zyngui/zynthian_omx_panel_tk.py), plugin-hostd computes (omx-dsp's omx_curve_points), omx-dsp-rta-read measures.
+# Standard library only.
 #
 # Copyright (C) 2026 Pau Aliagas <linuxnow@gmail.com>
 #
@@ -217,3 +218,226 @@ def meter_reading(kind, readings):
     if not got:
         return None
     return min(got) if kind == "gain-reduction" else max(got)
+
+
+# ---- The spectrum under a curve: omx-dsp-rta-read as the panel's child (the Zynthian RTA's reader and wiring) ----
+
+READER = "omx-dsp-rta-read"
+MODES = ("pre", "post", "both")
+# the four choices a user is offered, in the console's order, each the (mode, delta) the reader and the view take: the
+# delta is both, drawn as the gap (docs/plugin-panels.md, RTA)
+RTA_CHOICES = {"post": ("post", False), "pre": ("pre", False), "both": ("both", False), "delta": ("both", True)}
+
+
+def rta_choice_word(mode, delta):
+    """The choice's word of a (mode, delta): its key in RTA_CHOICES."""
+    return next(w for w, md in RTA_CHOICES.items() if md == (mode, bool(delta)))
+
+
+def rta_argv(mode, post_ports, pre_ports, bands, exe=None):
+    """The reader's command line for the console's `mode`: --post for post, --pre for pre, both for both, each port
+    named; None when the mode is none of these or a tap it shows is not answered (a tap nobody shows is never read)."""
+    if mode not in MODES or (mode != "pre" and not post_ports) or (mode != "post" and not pre_ports):
+        return None
+    argv = [exe or os.environ.get("ZYNTHIAN_OMX_RTA_READ", READER)]
+    for tap, ports in (("--post", post_ports if mode != "pre" else []), ("--pre", pre_ports if mode != "post" else [])):
+        for port in ports:
+            argv += [tap, port]
+    return argv + ["--bands", str(int(bands))]
+
+
+def rta_taps(client, sharing, instance, get_ports):
+    """(post ports, pre ports, refusal) of `instance` (spec §3.3): the audio outputs of its jack client for POST, the
+    audio inputs for PRE. `sharing` is the instances the client runs, in chain order ([instance] for a client of its
+    own): only the LAST answers POST and only the FIRST answers PRE, so a member inside a grouped chain answers neither
+    and is refused by name, never given another signal's spectrum. `get_ports` is zynautoconnect's (pattern, is_input):
+    JACK-Client's, whose is_input is a filter flag, so is_input=False filters nothing; the direction is read from each
+    port (its is_input), never assumed from the request."""
+    if not client:
+        return [], [], "no jack client"
+    first, last = (not sharing or sharing[0] == instance), (not sharing or sharing[-1] == instance)
+
+    def audio(is_input):
+        return [p.name for p in get_ports(f"^{re.escape(client)}:", is_input=is_input)
+                if getattr(p, "is_audio", True) and bool(getattr(p, "is_input", is_input)) == is_input]
+    post, pre = audio(False) if last else [], audio(True) if first else []
+    return post, pre, None if (first or last) else "no spectrum inside a grouped chain"
+
+
+RTA_PATH = os.path.join("omx-dsp", "kernels", "rta.json")  # <contractdir>/omx-dsp/: omx-dsp's package of it
+_rta_window_said = set()  # the contract roots whose rta.json was said unreadable
+
+
+def rta_window(root=None):
+    """(db_min, db_max, grid_db): the level window omx-dsp declares (RTA_LEVEL_DB_MIN, RTA_LEVEL_DB_MAX,
+    RTA_LEVEL_GRID_DB of the rta.json its contract package installs), never restated here; None, said once, when it
+    cannot be read, and no spectrum is drawn then."""
+    root = root or (os.environ.get("OMX_CONTRACT_PATH") or CONTRACT_PATH).split(":")[0]
+    try:
+        with open(os.path.join(root, RTA_PATH)) as f:
+            doc = json.load(f)["constants"]
+
+        def number(key):
+            v = doc[key]
+            v = v.get("value") if isinstance(v, dict) else v
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+                raise ValueError(f"{key} is no number")
+            return float(v)
+        window = number("RTA_LEVEL_DB_MIN"), number("RTA_LEVEL_DB_MAX"), number("RTA_LEVEL_GRID_DB")
+        if not (window[0] < window[1] and window[2] > 0):
+            raise ValueError(f"{window} is no level window")
+        return window
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        if root not in _rta_window_said:
+            _rta_window_said.add(root)
+            logging.warning("omx-dsp's rta.json is not readable (%s): no spectrum is drawn", e)
+        return None
+
+
+_rta_deadband_said = set()
+
+
+def rta_deadband(root=None):
+    """The gap in dB under which the delta is drawn as no change: RTA_DELTA_DEADBAND_DB of omx-dsp's rta.json, never
+    restated here; 0.0, said once, when it cannot be read (every gap is then a boost or a cut)."""
+    root = root or (os.environ.get("OMX_CONTRACT_PATH") or CONTRACT_PATH).split(":")[0]
+    try:
+        with open(os.path.join(root, RTA_PATH)) as f:
+            v = json.load(f)["constants"]["RTA_DELTA_DEADBAND_DB"]
+        v = v.get("value") if isinstance(v, dict) else v
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0:
+            raise ValueError(f"RTA_DELTA_DEADBAND_DB {v!r} is no deadband")
+        return float(v)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        if root not in _rta_deadband_said:
+            _rta_deadband_said.add(root)
+            logging.warning("omx-dsp's rta.json declares no readable delta deadband (%s): every gap is drawn", e)
+        return 0.0
+
+
+def rta_bands(width_px):
+    """As many bands as the display's width supports: one per 6 px, 16 to 64."""
+    return max(16, min(64, int(width_px) // 6))
+
+
+def _levels(values, n):
+    if not isinstance(values, list) or len(values) != n:
+        raise ValueError("a level list of another length")
+    out = []
+    for v in values:
+        if v is None:
+            out.append(float("-inf"))
+        elif isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v):
+            out.append(float(v))
+        else:
+            raise ValueError("a level that is no number")
+    return out
+
+
+def rta_frame(line):
+    """One of the reader's lines as {"hz", "post": (db, peak) | None, "pre": (db, peak) | None, "diff": [...] | None},
+    a null level as -INFINITY (silence); None for a line that is no frame."""
+    try:
+        doc = json.loads(line)
+        hz = doc["hz"]
+        if not isinstance(hz, list) or len(hz) < 2:
+            return None
+        hz = [float(h) for h in hz]
+        if not all(math.isfinite(h) and h > 0 for h in hz) or any(b <= a for a, b in zip(hz, hz[1:])):
+            return None
+        frame = {"hz": hz, "post": None, "pre": None, "diff": None}
+        for tap in ("post", "pre"):
+            if doc.get(tap) is not None:
+                frame[tap] = (_levels(doc[tap]["db"], len(hz)), _levels(doc[tap]["peak"], len(hz)))
+        if frame["post"] is None and frame["pre"] is None:
+            return None
+        if doc.get("diff") is not None:
+            frame["diff"] = _levels(doc["diff"], len(hz))
+        return frame
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return None
+
+
+class SpectrumFeed:
+    """The reader of one shown panel: a child in its own process group, its stdout read by a thread that keeps the
+    newest frame; apply() hands that frame to the view's displays on the caller's (the UI's) thread, at most once per
+    frame; stop() ends the child (SIGTERM, then SIGKILL after `grace`) and reaps it. A reader that ends by itself clears
+    the spectrum and is said once by its exit status; a missing reader is named once and nothing runs."""
+
+    def __init__(self, view, displays, argv, mode, delta, window):
+        self.view, self.displays, self.argv = view, list(displays), list(argv)
+        self.mode, self.delta, self.window = mode, bool(delta), window
+        self.proc = self.thread = None
+        self.lock = threading.Lock()
+        self.frame = None
+        self.fresh = False      # a frame (or the end) the view has not been given
+        self.ended = None       # the reader's exit status once it ended by itself
+        self.refused = set()    # displays the view refused: said once, not fed again
+        self.stopping = False
+
+    @property
+    def running(self):
+        return self.proc is not None and self.proc.poll() is None
+
+    def start(self):
+        try:
+            self.proc = subprocess.Popen(self.argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                         stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True)
+        except OSError as e:
+            logging.warning("%s cannot be started (%s): the panel shows no spectrum", READER, e)
+            self.proc = None
+            return False
+        self.thread = threading.Thread(target=self._read, name="omx-dsp-rta-read", daemon=True)
+        self.thread.start()
+        return True
+
+    def _read(self):
+        proc = self.proc
+        for line in proc.stdout:
+            frame = rta_frame(line)
+            if frame is not None:
+                with self.lock:
+                    self.frame, self.fresh = frame, True
+        status = proc.wait()
+        if not self.stopping:
+            logging.warning("%s ended by itself with status %s: the panel shows no spectrum", READER, status)
+            with self.lock:
+                self.frame, self.fresh, self.ended = None, True, status
+
+    def apply(self):
+        """Hand the newest frame (or the end's empty spectrum) to the view; True when the view was given anything."""
+        with self.lock:
+            if not self.fresh:
+                return False
+            frame, self.fresh = self.frame, False
+        given = False
+        for d in self.displays:
+            if d in self.refused:
+                continue
+            if self.view.set_spectrum(d, frame, self.mode, self.delta, self.window):
+                given = True
+            elif frame is not None:
+                self.refused.add(d)
+                logging.warning("the panel refuses a spectrum on display %s: it is not fed again", d)
+        return given
+
+    def stop(self, grace=1.0):
+        proc, self.stopping = self.proc, True
+        if proc is None:
+            return
+        if proc.poll() is None:
+            for sig, wait in ((signal.SIGTERM, grace), (signal.SIGKILL, 5.0)):
+                try:
+                    os.killpg(proc.pid, sig)
+                except ProcessLookupError:
+                    break
+                try:
+                    proc.wait(wait)
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
+        proc.wait()
+        if self.thread is not None:
+            self.thread.join(2.0)
+        proc.stdout.close()
+        self.proc = self.thread = None

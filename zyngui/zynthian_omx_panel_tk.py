@@ -6,14 +6,15 @@
 # The part of a panel a screen shows (zynthian_omx_panel_data.screen_part of `omx-panel describe --layout`), drawn by
 # Zynthian's own toolkit: the layout is read as DATA, never as pixels.
 # The view answers what zynthian_widget_omx_panel gives a view (set_value, set_choice, set_curve, set_stems,
-# set_meter, symbols, meters); every value moves canvas items (coords, itemconfig) and makes no image.
+# set_meter, set_spectrum, symbols, meters); every value moves canvas items (coords, itemconfig) and makes no image.
 #
 #   sections  a title and the controls of each section, laid out in Zynthian's own numbers (rows of cells in the
 #             screen's width); a section with `bars` is its bar group, one column per bar
 #   controls  knob, switch or selector by the gesture table's rule (zynthian_panel_gestures.widget_of), the same
 #             drawing as the controller's (zynthian_gui_controller_tk: the PIL face under vintage, the arc under stock)
 #   displays  a curve's frame on top, its axis the description's `axis` word (log-frequency, linear, time: read,
-#             never inferred from the kind), the points as one polyline, a delay's taps as stems
+#             never inferred from the kind), the points as one polyline, a delay's taps as stems,
+#             the measured spectrum (the RTA) as bars under a log-frequency curve
 #   meters    a column at the right, the fill and the peak marker from omx-dsp's view law through its door
 #             (zynthian_meter_view); without the door the meter is not drawn, said once
 #
@@ -85,7 +86,7 @@ class TkPanel:
         self.zctrls = {k: z for k, z in zctrls.items() if k in self.symbols}
         self.items = []          # every canvas item of the panel, for close()
         self.cells = {}          # control index -> {kind, box, items...}
-        self.curves = {}         # display index -> {box, axis, line, stems, ...}
+        self.curves = {}         # display index -> {box, axis, line, stems, spectrum, ...}
         self.meter_parts = {}    # meter index -> {box, fill, marker, view}
         self.bar_groups = []     # (BarGroup, [(control index, bar box)])
         self.gestures = []       # (Gestures, control index)
@@ -366,6 +367,7 @@ class TkPanel:
         inner = Box(box.x + 4, box.y + 4, box.w - 8, box.h - 8 - max(9, int(cfg.font_size * 0.6)))
         curve["inner"] = inner
         curve["guide"] = self.add(self.c.create_line(inner.x, inner.y, inner.x, inner.y, fill=cfg.color_panel_hl))
+        curve["spectrum"] = []  # bars, made when the first frame comes
         curve["line"] = self.add(self.c.create_line(inner.x, inner.y, inner.x, inner.y, fill=cfg.color_on, width=2))
         curve["stems"] = []
         curve["handles"] = []
@@ -470,6 +472,73 @@ class TkPanel:
             if letter.strip():
                 curve["stems"].append(self.c.create_text(x, y - 2, anchor="s", text=letter, fill=cfg.color_tx_off))
 
+    def set_spectrum(self, k, frame, mode, delta, window):
+        """The measured spectrum under a log-frequency curve: True when this display takes one (the widget asks with
+        no frame first), False on any other display. A frame's bands are bars in the level window omx-dsp declares."""
+        curve = self.curves.get(k)
+        if not curve or curve.get("refused") or curve["axis"] != AXIS_LOG_FREQUENCY or not window:
+            return False
+        if "spectrum_line" not in curve:  # the input over the output's fill, in both
+            curve["spectrum_line"] = self.c.create_line(0, 0, 0, 0, fill=zynthian_gui_config.color_tx_off, width=1,
+                                                        state="hidden")
+        if frame is None:
+            for item in curve["spectrum"] + [curve["spectrum_line"]]:
+                self.c.itemconfig(item, state="hidden")
+            return True
+        cfg = zynthian_gui_config
+        inner = curve["inner"]
+        db_min, db_max, _ = window
+        hz = frame["hz"]
+        tap = frame.get("diff") if delta and frame.get("diff") is not None else None
+        post, pre = frame.get("post"), frame.get("pre")
+        levels = tap or (((pre or post) if mode == "pre" else (post or pre)) or ((), ()))[0]
+        line = pre[0] if mode == "both" and tap is None and post and pre else None  # both: the input as a line
+        deadband = panel_data.rta_deadband() if tap is not None else 0.0
+        if len(curve["spectrum"]) != len(hz):
+            for item in curve["spectrum"]:
+                self.c.delete(item)
+            curve["spectrum"] = [self.c.create_rectangle(0, 0, 0, 0, fill=cfg.color_low_on, width=0) for _ in hz]
+            for item in curve["spectrum"]:
+                self.c.tag_lower(item, curve["line"])
+        x0, x1 = math.log10(20.0), math.log10(20000.0)
+        if curve.get("frame"):
+            x0, x1 = curve["frame"][:2]
+        edges = [math.log10(hz[0]) - (math.log10(hz[1]) - math.log10(hz[0])) / 2]
+        edges += [(math.log10(a) + math.log10(b)) / 2 for a, b in zip(hz, hz[1:])]
+        edges += [math.log10(hz[-1]) + (math.log10(hz[-1]) - math.log10(hz[-2])) / 2]
+        for n, item in enumerate(curve["spectrum"]):
+            db = levels[n] if n < len(levels) else float("-inf")
+            u = (min(db_max, max(db_min, db)) - db_min) / (db_max - db_min) if math.isfinite(db) else 0.0
+            if tap is not None:  # the delta about the window's middle
+                u = 0.5 + max(-0.5, min(0.5, db / (db_max - db_min)))
+            l = inner.x + (edges[n] - x0) / (x1 - x0) * inner.w
+            r = inner.x + (edges[n + 1] - x0) / (x1 - x0) * inner.w
+            l, r = max(inner.x, l), min(inner.x + inner.w, r - 1)
+            bottom = inner.y + inner.h if tap is None else inner.y + inner.h / 2
+            self.c.coords(item, l, bottom, r, inner.y + inner.h - u * inner.h)
+            if tap is None:
+                colour = cfg.color_low_on
+            elif not math.isfinite(db) or abs(db) <= deadband:
+                colour = cfg.color_off  # within omx-dsp's deadband: no change
+            else:
+                colour = cfg.color_hl if db > 0 else cfg.color_info  # a boost, a cut
+            self.c.itemconfig(item, state="normal" if r > l else "hidden", fill=colour)
+        if line is None:
+            self.c.itemconfig(curve["spectrum_line"], state="hidden")
+        else:
+            points = []
+            for n, f in enumerate(hz):
+                db = line[n] if n < len(line) else float("-inf")
+                u = (min(db_max, max(db_min, db)) - db_min) / (db_max - db_min) if math.isfinite(db) else 0.0
+                points += [inner.x + (math.log10(f) - x0) / (x1 - x0) * inner.w, inner.y + inner.h - u * inner.h]
+            self.c.coords(curve["spectrum_line"], *points)
+            self.c.itemconfig(curve["spectrum_line"], state="normal")
+            self.c.tag_raise(curve["spectrum_line"])
+            self.c.tag_lower(curve["spectrum_line"], curve["line"])
+        return True
+
+    # ---- the meters: omx-dsp's view law through its door
+
     def build_meters(self, box):
         cfg = zynthian_gui_config
         lh = max(9, int(cfg.font_size * 0.6))
@@ -569,7 +638,8 @@ class TkPanel:
         for item in self.items:
             self.c.delete(item)
         for curve in self.curves.values():
-            for item in curve.get("stems", []):
+            line = [curve["spectrum_line"]] if "spectrum_line" in curve else []
+            for item in curve.get("stems", []) + curve.get("spectrum", []) + line:
                 self.c.delete(item)
         self.items, self.photos, self.cells, self.curves, self.meter_parts = [], [], {}, {}, {}
 

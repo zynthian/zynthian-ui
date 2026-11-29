@@ -271,6 +271,67 @@ class ValuesMoveItems(TkPanelCase):
         guide = c.items[view.curves[k]["guide"]]["coords"]
         self.assertEqual(guide, (inner.x, inner.y + inner.h, inner.x + inner.w, inner.y))
 
+    def test_a_spectrum_frame_moves_bars_under_the_curve(self):
+        view, c, zctrls, _ = self.panel("omx-eq8")
+        view.set_curve(0, [(20.0, 0.0), (20000.0, 0.0)])
+        built = list(self.images)
+        window = (-90.0, 0.0, 10.0)
+        self.assertTrue(view.set_spectrum(0, None, "post", False, window), "a log-frequency display takes a spectrum")
+        hz = [31.5, 63.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0]
+        frame = {"hz": hz, "post": ([-30.0] * 10, [-20.0] * 10), "pre": None, "diff": None}
+        self.assertTrue(view.set_spectrum(0, frame, "post", False, window))
+        bars = view.curves[0]["spectrum"]
+        self.assertEqual(len(bars), 10)
+        inner = view.curves[0]["inner"]
+        top = c.items[bars[5]]["coords"][3]
+        self.assertAlmostEqual(top, inner.y + inner.h - (60.0 / 90.0) * inner.h, msg="-30 dB in a -90..0 window")
+        self.assertEqual(self.images, built, "a frame makes no image")
+
+    HZ = [31.5, 63.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0]
+
+    def spectrum(self, frame, mode, delta, deadband=None):
+        view, c, zctrls, _ = self.panel("omx-eq8")
+        view.set_curve(0, [(20.0, 0.0), (20000.0, 0.0)])
+        if deadband is not None:
+            patch = mock.patch.object(self.module.panel_data, "rta_deadband", lambda root=None: deadband, create=True)
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.assertTrue(view.set_spectrum(0, frame, mode, delta, (-90.0, 0.0, 10.0)))
+        return view, c
+
+    def test_both_fills_the_output_and_draws_the_input_as_a_line_over_it(self):
+        """both: the output filled, the input a line over it, where the fill rises above the line the EQ boosts. Before,
+        both drew the output alone, the same as post."""
+        frame = {"hz": self.HZ, "post": ([-30.0] * 10, [-20.0] * 10), "pre": ([-60.0] * 5 + [-20.0] * 5, [-50.0] * 10),
+                 "diff": None}
+        view, c = self.spectrum(frame, "both", False)
+        curve, inner = view.curves[0], view.curves[0]["inner"]
+        line = c.items[curve["spectrum_line"]]
+        self.assertEqual(line["state"], "normal")
+        ys = line["coords"][1::2]
+        self.assertEqual(len(ys), 10, "a point per band")
+        self.assertAlmostEqual(ys[0], inner.y + inner.h - (30.0 / 90.0) * inner.h, msg="-60 dB in a -90..0 window")
+        self.assertAlmostEqual(ys[9], inner.y + inner.h - (70.0 / 90.0) * inner.h)
+        self.assertAlmostEqual(c.items[curve["spectrum"][0]]["coords"][3], inner.y + inner.h - (60.0 / 90.0) * inner.h,
+                               msg="the output stays the fill")
+        view.set_spectrum(0, frame, "post", False, (-90.0, 0.0, 10.0))
+        self.assertEqual(c.items[curve["spectrum_line"]]["state"], "hidden", "post draws no input line")
+
+    def test_delta_colours_a_boost_and_a_cut_apart_outside_omx_dsps_deadband(self):
+        """delta: the output less the input about the middle, a boost in one colour, a cut in another, a gap within
+        omx-dsp's deadband (RTA_DELTA_DEADBAND_DB) in neither. Before, every bar was the post fill's colour."""
+        frame = {"hz": self.HZ, "post": ([-30.0] * 10, [-20.0] * 10), "pre": ([-30.0] * 10, [-20.0] * 10),
+                 "diff": [6.0, 6.0, 0.5, -0.5, -6.0, -6.0, 0.0, 3.0, -3.0, 0.0]}
+        view, c = self.spectrum(frame, "both", True, deadband=1.0)
+        fills = [c.items[b]["fill"] for b in view.curves[0]["spectrum"]]
+        boost, cut, flat = self.config.color_hl, self.config.color_info, self.config.color_off
+        self.assertEqual(fills, [boost, boost, flat, flat, cut, cut, flat, boost, cut, flat])
+        self.assertNotEqual(boost, cut)
+
+    def test_a_transfer_curve_takes_no_spectrum(self):
+        view, c, zctrls, _ = self.panel("omx-comp")
+        self.assertFalse(view.set_spectrum(next(iter(view.curves)), None, "post", False, (-90.0, 0.0, 10.0)))
+
 
 class Meters(TkPanelCase):
 

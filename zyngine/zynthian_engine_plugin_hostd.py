@@ -118,6 +118,14 @@ def log_once(key, msg, *args):
 compare_declared = {}  # {the omx-panel command: (its slots, its ring's bound) or None}
 
 
+RTA_HELP = {
+    "post": "Show what this processor gives: its output's spectrum.",
+    "pre": "Show what this processor is given: its input's spectrum.",
+    "both": "Show the output filled and the input as a line over it.",
+    "delta": "Show the input and the output as lines, the gap coloured where the output is louder or quieter.",
+}
+
+
 def compare_declaration():
     """What omx-panel says of Compare (`omx-panel compare describe`): (the slots, the ring's bound), asked once per
     command. None without an omx-panel, or with one that does not say it (the reason logged once): then no Compare."""
@@ -579,6 +587,15 @@ def head_client(members):
     except Exception as e:
         logging.debug(f"plugin-hostd client of {members} not read from the graph => {e}")
     return {i: daemon.engines[members[0]].jackname for i in members}
+
+
+def rta_sharing(processor):
+    """The instances run as `processor`'s jack client, in chain order (the order its worker runs them: the members
+    lists clients are made from are the chain's); [its instance] for a client of its own. The RTA's taps read it
+    (zynthian_omx_panel_data.rta_taps): only the first member answers PRE and only the last POST."""
+    client = processor.get_jackname()
+    shared = [i for i, c in daemon.clients.get(processor.chain_id, {}).items() if c == client]
+    return shared or [processor.engine.instance]
 
 
 def chain_clients(chain_id):
@@ -1423,6 +1440,8 @@ class zynthian_engine_plugin_hostd(zynthian_engine):
         self.preset_key = None
         self.pending_state = None
         self.compare_doc = None  # the slots, rides the snapshot; see Compare below
+        self.rta_word = "post"  # the spectrum's mode, the processor's, rides the snapshot; see The spectrum's mode below
+        self.rta_offered = False  # the panel shows a spectrum (zynthian_widget_omx_panel): the options list the modes
         self.compare_ring = None  # the undo steps; as the console's journal, not saved
         self.compare_queue = []  # values to come back to, handed to omx-panel at the next step
         self.compare_settled = {}
@@ -1631,6 +1650,10 @@ class zynthian_engine_plugin_hostd(zynthian_engine):
                          self.plugin_uri, e)
                 return [], None
         return [], None
+
+    def rta_sharing(self, processor):
+        """The instances processor's jack client runs, in chain order (rta_sharing)."""
+        return rta_sharing(processor)
 
     def meter(self, symbol):
         """The last reading of meter `symbol` of the drawn layout from the feedback port, None until one came: a meter
@@ -2168,6 +2191,27 @@ class zynthian_engine_plugin_hostd(zynthian_engine):
         rows.append((("redo", None), "Redo", "Step forward again."))
         return rows
 
+    # ---- The spectrum's mode ----
+    # The mode the panel's spectrum shows (docs/plugin-panels.md, RTA): the processor's, chosen in its
+    # options while the panel shows a spectrum, and kept by a snapshot beside the Compare slots.
+
+    def rta(self):
+        """(mode, delta) the panel's reader and view take."""
+        return panel_data.RTA_CHOICES[self.rta_word]
+
+    def choose_rta(self, word):
+        """One of RTA_CHOICES' words; any other is refused."""
+        if word not in panel_data.RTA_CHOICES:
+            raise ValueError(f"no spectrum mode {word!r}")
+        self.rta_word = word
+
+    def rta_options(self):
+        """The rows of the processor's options: [(word, title, help)], none for a panel that shows no spectrum."""
+        if not self.rta_offered:
+            return []
+        return [(w, f"{chr(0x2612) if w == self.rta_word else chr(0x2610)} Spectrum {w}", RTA_HELP[w])
+                for w in panel_data.RTA_CHOICES]
+
     # ---- Presets ----
     # Every plugin shows the same two banks, whatever its format: Factory, the presets the
     # plugin ships, and User, the user's; plain names, sorted by name, the same save, rename and delete. The format is
@@ -2329,10 +2373,12 @@ class zynthian_engine_plugin_hostd(zynthian_engine):
     # ---- Snapshots: the plugin's own state through state_save and state_load ----
 
     def get_extended_config(self):
-        """What a snapshot keeps past the controllers: the plugin's state, and the Compare slots."""
+        """What a snapshot keeps past the controllers: the plugin's state, the Compare slots and a chosen spectrum mode."""
         config = self.state_config()
         if self.compare_doc:
-            return {**(config or {"plugin": self.plugin_uri}), "compare": self.compare_doc}
+            config = {**(config or {"plugin": self.plugin_uri}), "compare": self.compare_doc}
+        if self.rta_word != "post":
+            config = {**(config or {"plugin": self.plugin_uri}), "rta": self.rta_word}
         return config
 
     def state_config(self):
@@ -2358,6 +2404,8 @@ class zynthian_engine_plugin_hostd(zynthian_engine):
         if not xconfig or xconfig.get("plugin") != self.plugin_uri:
             return
         self.compare_doc = xconfig.get("compare")
+        if xconfig.get("rta") in panel_data.RTA_CHOICES:
+            self.rta_word = xconfig["rta"]
         if "state" not in xconfig:
             return
         if self.instance is None:

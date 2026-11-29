@@ -1578,6 +1578,50 @@ class test_compare(plugin_hostd_case):
         self.assertEqual(fake.params[1000]["p1"], 25.0)
 
 
+class test_rta_mode(plugin_hostd_case):
+    # The spectrum's mode is the processor's (docs/plugin-panels.md, RTA, Switching the mode): the
+    # options list it while the panel shows a spectrum, and a snapshot keeps it beside the Compare slots
+
+    easy_plugin = test_easy.easy_plugin
+
+    def test_no_spectrum_shown_no_rows(self):
+        fake, proc = self.easy_plugin()
+        self.assertEqual(proc.engine.rta_options(), [])
+
+    def test_the_rows_check_the_mode_shown_post_by_default(self):
+        fake, proc = self.easy_plugin()
+        engine = proc.engine
+        engine.rta_offered = True
+        rows = engine.rta_options()
+        self.assertEqual([t for _, t, _ in rows],
+                         ["\u2612 Spectrum post", "\u2610 Spectrum pre", "\u2610 Spectrum both", "\u2610 Spectrum delta"])
+        self.assertEqual(engine.rta(), ("post", False))
+        engine.choose_rta(rows[3][0])
+        self.assertEqual(engine.rta(), ("both", True), "the delta is both, drawn as the gap")
+        self.assertEqual([t for _, t, _ in engine.rta_options()][3], "\u2612 Spectrum delta")
+        engine.choose_rta("pre")
+        self.assertEqual(engine.rta(), ("pre", False))
+
+    def test_a_word_that_is_no_mode_is_refused(self):
+        fake, proc = self.easy_plugin()
+        with self.assertRaises(ValueError):
+            proc.engine.choose_rta("sideways")
+        self.assertEqual(proc.engine.rta(), ("post", False))
+
+    def test_a_snapshot_keeps_the_mode(self):
+        fake, proc = self.easy_plugin()
+        proc.engine.choose_rta("delta")
+        xconfig = json.loads(json.dumps(proc.engine.get_extended_config()))
+        self.assertEqual(xconfig["rta"], "delta")
+        again = self.add(self.chain(), "PH/Big", xconfig=xconfig)
+        self.assertEqual(again.engine.rta(), ("both", True))
+
+    def test_a_processor_that_never_chose_stores_nothing_for_it(self):
+        fake, proc = self.easy_plugin()
+        fake.verb_state_save = lambda directory: "resp -902"
+        self.assertIsNone(proc.engine.get_extended_config())
+
+
 class test_snapshot(plugin_hostd_case):
 
     def test_state_is_saved_and_loaded_into_a_new_instance(self):

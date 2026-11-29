@@ -119,5 +119,44 @@ class processor_options_window(unittest.TestCase):
         self.assertEqual(self.window_rows(types.SimpleNamespace())[1], [])
 
 
+
+class processor_options_spectrum(unittest.TestCase):
+    # the spectrum's mode under Spectrum, as Compare's slots: the engine's rows, chosen through the engine
+
+    def rows(self, engine):
+        screen = screen_module.zynthian_gui_processor_options.__new__(screen_module.zynthian_gui_processor_options)
+        screen.last_random = {}
+        screen.zyngui = mock.MagicMock()
+        screen.update_list = mock.MagicMock()
+        engine.__dict__.setdefault("custom_gui_fpath", None)  # tomita reads it for its custom GUI entry
+        screen.processor = mock.MagicMock(type="Audio Effect", eng_code="PH/x", engine=engine)
+        screen.processor.is_bypassed.return_value = False
+        screen.processor.chain.get_processor_count.return_value = 1
+        screen.fill_list()
+        titles = [row[2] for row in screen.filled]
+        if "> Spectrum" not in titles:
+            return screen, []
+        at = titles.index("> Spectrum") + 1
+        return screen, [row for row in screen.filled[at:] if row[0] is not None][:4]
+
+    def test_the_four_modes_are_listed_and_one_is_chosen(self):
+        state = {"mode": "post"}
+        engine = types.SimpleNamespace(
+            rta_options=lambda: [(w, ("\u2612 " if w == state["mode"] else "\u2610 ") + "Spectrum " + w, "")
+                                 for w in ("post", "pre", "both", "delta")],
+            choose_rta=mock.MagicMock(side_effect=lambda w: state.update(mode=w)))
+        screen, rows = self.rows(engine)
+        self.assertEqual([r[2] for r in rows], ["\u2612 Spectrum post", "\u2610 Spectrum pre", "\u2610 Spectrum both",
+                                                "\u2610 Spectrum delta"])
+        screen.list_data = screen.filled
+        screen.select_action(screen.filled.index(rows[1]))
+        engine.choose_rta.assert_called_once_with("pre")
+        screen.update_list.assert_called_once_with()
+        self.assertEqual(self.rows(engine)[1][1][2], "\u2612 Spectrum pre")
+
+    def test_no_spectrum_no_section(self):
+        self.assertEqual(self.rows(types.SimpleNamespace(rta_options=lambda: []))[1], [])
+        self.assertEqual(self.rows(types.SimpleNamespace())[1], [])
+
 if __name__ == "__main__":
     unittest.main()

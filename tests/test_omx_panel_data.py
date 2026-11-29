@@ -14,9 +14,13 @@ import importlib.util
 import json
 import os
 import shutil
+import signal
 import socket
+import sys
 import tempfile
+import threading
 import time
+import types
 import unittest
 from unittest import mock
 
@@ -215,6 +219,234 @@ class CurveBinding(unittest.TestCase):
         self.assertIsNone(view.output_set("output_set 2 compGr -3.5", "renamed"))
 
 
+STUB_READER = os.path.join(HERE, "stub_omx_rta_read.py")
+
+
+def alive(pid):
+    """Whether a process `pid` exists and is not a zombie waiting for its parent."""
+    try:
+        with open(f"/proc/{pid}/stat") as f:
+            return f.read().split(") ")[-1][:1] != "Z"
+    except OSError:
+        return False
+
+
+class FakeView:
+    """What SpectrumFeed hands frames to: each set_spectrum call, recorded, accepted for the displays it has."""
+
+    def __init__(self, displays=(0,)):
+        self.displays, self.calls = set(displays), []
+
+    def set_spectrum(self, display, frame, mode, delta, window):
+        self.calls.append((display, frame, mode, delta, window))
+        return display in self.displays
+
+
+class SpectrumLines(unittest.TestCase):
+    """The reader's JSON lines (spec §3: {"at", "rate", "hz", "post": {"db", "peak"}, "pre": {...}, "diff"})."""
+
+    def test_a_frame_is_read_with_silence_as_minus_infinity(self):
+        f = view.rta_frame('{"at":4,"rate":48000,"hz":[20,200,2000],"post":{"db":[-30,null,-12],"peak":[-27,null,0]}}')
+        self.assertEqual(f["hz"], [20.0, 200.0, 2000.0])
+        self.assertEqual(f["post"], ([-30.0, float("-inf"), -12.0], [-27.0, float("-inf"), 0.0]))
+        self.assertIsNone(f["pre"])
+        self.assertIsNone(f["diff"])
+
+    def test_a_line_that_is_no_frame_is_none(self):
+        for bad in ("", "not a frame", "{}", '{"hz":[20,10],"post":{"db":[1,2],"peak":[1,2]}}',
+                    '{"hz":[20,200],"post":{"db":[1],"peak":[1,2]}}', '{"hz":[20,200]}',
+                    '{"hz":[0,200],"post":{"db":[1,2],"peak":[1,2]}}', '{"hz":[20,200],"post":{"db":["x",2],"peak":[1,2]}}'):
+            self.assertIsNone(view.rta_frame(bad), bad)
+
+    def test_the_taps_follow_the_mode(self):
+        self.assertEqual(view.rta_argv("post", ["fx:out_1"], ["fx:in_1"], 64, exe="r"), ["r", "--post", "fx:out_1", "--bands", "64"])
+        self.assertEqual(view.rta_argv("pre", ["fx:out_1"], ["fx:in_1", "fx:in_2"], 32, exe="r"),
+                         ["r", "--pre", "fx:in_1", "--pre", "fx:in_2", "--bands", "32"])
+        self.assertEqual(view.rta_argv("both", ["fx:out_1"], ["fx:in_1"], 64, exe="r"),
+                         ["r", "--post", "fx:out_1", "--pre", "fx:in_1", "--bands", "64"])
+
+    def ports(self, pattern, is_input=None):
+        """A graph of two clients, fx (two audio ins, two audio outs and a MIDI in) and other; the pattern as jack's."""
+        graph = [("fx:in_1", True, True), ("fx:in_2", True, True), ("fx:out_1", False, True), ("fx:out_2", False, True),
+                 ("fx:midi_in", True, False), ("other:out_1", False, True)]
+        return [types.SimpleNamespace(name=n, is_audio=audio, is_input=inp) for n, inp, audio in graph
+                if n.startswith(pattern.lstrip("^").replace("\\", "")) and (is_input is None or inp == is_input)]
+
+    def test_a_client_of_its_own_answers_both_taps(self):
+        self.assertEqual(view.rta_taps("fx", [5], 5, self.ports), (["fx:out_1", "fx:out_2"], ["fx:in_1", "fx:in_2"], None))
+
+    def test_inside_a_grouped_chain_only_the_ends_answer(self):
+        self.assertEqual(view.rta_taps("fx", [3, 4, 5], 3, self.ports), ([], ["fx:in_1", "fx:in_2"], None), "the first: pre only")
+        self.assertEqual(view.rta_taps("fx", [3, 4, 5], 5, self.ports), (["fx:out_1", "fx:out_2"], [], None), "the last: post only")
+        post, pre, refusal = view.rta_taps("fx", [3, 4, 5], 4, self.ports)
+        self.assertEqual((post, pre), ([], []), "a middle member is never given another signal's spectrum")
+        self.assertEqual(refusal, "no spectrum inside a grouped chain")
+
+    def jack_ports(self, pattern, is_input=None):
+        """The same graph answered as zynautoconnect.get_ports answers it: JACK-Client's get_ports, where is_input is a
+        FILTER flag (True: inputs only; False or None: no filter), so asking for is_input=False gives inputs AND
+        outputs. Each port says is_input and is_output, as a jack.Port does."""
+        graph = [("fx:in_1", True, True), ("fx:in_2", True, True), ("fx:out_1", False, True), ("fx:out_2", False, True),
+                 ("fx:midi_in", True, False), ("other:out_1", False, True)]
+        return [types.SimpleNamespace(name=n, is_audio=audio, is_input=inp, is_output=not inp) for n, inp, audio in graph
+                if n.startswith(pattern.lstrip("^").replace("\\", "")) and (not is_input or inp)]
+
+    def test_post_is_the_outputs_only_when_jack_filters_by_a_flag(self):
+        # On the real screen (Xvfb, jackd, plugin-hostd, omx-eq8), a reader started with --post fx:in_1 --post fx:in_2
+        # --post fx:out_1 --post fx:out_2 ends with status 2 (usage) and no spectrum is drawn under a curve; a fake graph
+        # that filters is_input=False as "outputs" hides that, so the graph above filters as jack does.
+        self.assertEqual(view.rta_taps("fx", [5], 5, self.jack_ports), (["fx:out_1", "fx:out_2"], ["fx:in_1", "fx:in_2"], None))
+
+    def test_no_client_answers_nothing(self):
+        self.assertEqual(view.rta_taps(None, [5], 5, self.ports)[:2], ([], []))
+
+    def test_the_level_window_is_omx_dsps_declaration(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        # the shape omx-dsp installs: its kernel declarations' rta.json, the constants under "constants"
+        os.makedirs(os.path.join(root, "omx-dsp", "kernels"))
+        with open(os.path.join(root, "omx-dsp", "kernels", "rta.json"), "w") as f:
+            json.dump({"constants": {"RTA_LEVEL_DB_MIN": {"kind": "scalar", "unit": "dB", "value": -90},
+                                     "RTA_LEVEL_DB_MAX": {"kind": "scalar", "unit": "dB", "value": 6},
+                                     "RTA_LEVEL_GRID_DB": {"kind": "scalar", "unit": "dB", "value": 6}}}, f)
+        self.assertEqual(view.rta_window(root), (-90.0, 6.0, 6.0))
+        with self.assertLogs(level="WARNING"):
+            self.assertIsNone(view.rta_window(os.path.join(root, "nowhere")))
+
+    def test_a_mode_whose_taps_are_not_answered_reads_nothing(self):
+        self.assertIsNone(view.rta_argv("post", [], ["fx:in_1"], 64, exe="r"))
+        self.assertIsNone(view.rta_argv("both", ["fx:out_1"], [], 64, exe="r"))
+        self.assertIsNone(view.rta_argv("sideways", ["fx:out_1"], ["fx:in_1"], 64, exe="r"))
+
+
+class SpectrumReader(unittest.TestCase):
+    """The reader as the panel's child (spec §6): started while a curve panel is shown, its frames handed to the view,
+    ended and reaped on close, whatever it does."""
+
+    WINDOW = (-72.0, 0.0, 12.0)
+
+    def feed(self, env=None, mode="post", fake=None, argv=None):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        pidfile = os.path.join(tmp, "pid")
+        patch = mock.patch.dict(os.environ, dict(env or {}, STUB_RTA_PIDFILE=pidfile))
+        patch.start()
+        self.addCleanup(patch.stop)
+        argv = argv or [sys.executable, STUB_READER] + view.rta_argv(mode, ["fx:out_1"], ["fx:in_1"], 16, exe="omx-dsp-rta-read")[1:]
+        fake = fake or FakeView()
+        f = view.SpectrumFeed(fake, [0], argv, mode, False, self.WINDOW)
+        self.addCleanup(f.stop)
+        return f, fake, pidfile
+
+    def pid(self, pidfile):
+        deadline = time.monotonic() + 5
+        while not os.path.exists(pidfile) or not open(pidfile).read():
+            self.assertLess(time.monotonic(), deadline, "the reader never started")
+            time.sleep(0.01)
+        return int(open(pidfile).read())
+
+    def first(self, f):
+        deadline = time.monotonic() + 5
+        while not f.apply():
+            self.assertLess(time.monotonic(), deadline, "no frame reached the view")
+            time.sleep(0.01)
+
+    def test_a_curve_panel_shows_the_readers_spectrum(self):
+        f, fake, _ = self.feed()
+        self.assertTrue(f.start())
+        self.first(f)
+        display, frame, mode, delta, window = fake.calls[-1]
+        self.assertEqual((display, mode, delta, window), (0, "post", False, self.WINDOW))
+        self.assertEqual(len(frame["hz"]), 16)
+        self.assertEqual(frame["post"][0][:2], [-30.0, -31.0])
+        self.assertFalse(f.apply(), "no new frame, nothing handed again")
+
+    def test_until_the_first_line_nothing_is_handed(self):
+        f, fake, _ = self.feed()
+        self.assertFalse(f.apply())
+        self.assertEqual(fake.calls, [])
+
+    def test_the_reader_is_gone_after_close(self):
+        f, _, pidfile = self.feed()
+        f.start()
+        self.first(f)
+        pid = self.pid(pidfile)
+        self.assertTrue(alive(pid))
+        f.stop()
+        self.assertFalse(alive(pid), "the reader outlived the panel")
+        self.assertFalse(f.running)
+        f.stop()  # twice is nothing
+
+    def test_a_reader_that_ignores_sigterm_is_still_gone_after_close(self):
+        f, _, pidfile = self.feed(env={"STUB_RTA_IGNORE_TERM": "1"})
+        f.start()
+        self.first(f)
+        pid = self.pid(pidfile)
+        self.addCleanup(lambda: alive(pid) and os.kill(pid, signal.SIGKILL))  # a failed stop leaves no stray
+        # bounded: a stop that only asks would wait on the reader for ever; this test fails instead of hanging
+        stopping = threading.Thread(target=f.stop, kwargs={"grace": 0.3}, daemon=True)
+        stopping.start()
+        stopping.join(5)
+        self.assertFalse(stopping.is_alive(), "stop() still waits on a reader deaf to SIGTERM after 5 s")
+        self.assertFalse(alive(pid), "a reader deaf to SIGTERM outlived the panel")
+
+    def test_the_reader_runs_in_its_own_process_group(self):
+        f, _, pidfile = self.feed()
+        f.start()
+        pid = self.pid(pidfile)
+        self.assertEqual(os.getpgid(pid), pid)
+        self.assertNotEqual(os.getpgid(pid), os.getpgid(0))
+
+    def test_a_reader_that_ends_by_itself_leaves_no_spectrum_and_is_said_once(self):
+        f, fake, pidfile = self.feed(env={"STUB_RTA_EXIT_AFTER": "2"})
+        with self.assertLogs(level="WARNING") as logs:
+            f.start()
+            deadline = time.monotonic() + 5
+            while f.running:
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(0.01)
+            f.apply()
+        self.assertEqual(len([m for m in logs.output if "omx-dsp-rta-read" in m]), 1, logs.output)
+        self.assertIn("status 3", logs.output[0])
+        self.assertFalse(alive(self.pid(pidfile)), "reaped")
+        self.assertEqual(fake.calls[-1][1], None, "the spectrum is cleared once the reader is gone")
+
+    def test_a_line_that_is_no_frame_is_skipped(self):
+        f, fake, _ = self.feed(env={"STUB_RTA_BAD_FIRST": "1"})
+        f.start()
+        self.first(f)
+        self.assertTrue(all(c[1] is None or len(c[1]["hz"]) == 16 for c in fake.calls))
+
+    def test_a_missing_reader_is_named_and_nothing_runs(self):
+        f, fake, _ = self.feed(argv=["/nowhere/omx-dsp-rta-read", "--post", "fx:out_1", "--bands", "16"])
+        with self.assertLogs(level="WARNING") as logs:
+            self.assertFalse(f.start())
+        self.assertIn("omx-dsp-rta-read", logs.output[0])
+        self.assertFalse(f.running)
+        self.assertEqual(fake.calls, [])
+
+    def test_both_hands_pre_post_and_the_mode(self):
+        f, fake, _ = self.feed(mode="both")
+        f.start()
+        self.first(f)
+        _, frame, mode, _, _ = fake.calls[-1]
+        self.assertEqual(mode, "both")
+        self.assertEqual(frame["pre"][0][0], float("-inf"))
+        self.assertEqual(len(frame["diff"]), 16)
+
+    def test_a_display_the_view_refuses_is_said_once_and_not_fed_again(self):
+        f, fake, _ = self.feed(fake=FakeView(displays=()))
+        with self.assertLogs(level="WARNING") as logs:
+            f.start()
+            deadline = time.monotonic() + 5
+            while len(fake.calls) < 1:
+                f.apply()
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(0.01)
+            time.sleep(0.1)
+            f.apply()
+        self.assertEqual(len(fake.calls), 1, "a refused display is not fed every frame")
+        self.assertEqual(len([m for m in logs.output if "spectrum" in m]), 1, logs.output)
 
 
 class Feedback(unittest.TestCase):
