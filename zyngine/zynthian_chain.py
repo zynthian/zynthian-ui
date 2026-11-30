@@ -270,10 +270,17 @@ class zynthian_chain:
 
         if proc and preset:
             if len(proc.bank_list) > 1:
-                parts.append(proc.get_bank_name())
+                bn = proc.get_bank_name()
+                if not bn:
+                    bn = ""
             else:
-                parts.append(None)
-            parts.append(proc.get_preset_name())
+                bn = ""
+            parts.append(bn)
+
+            pn = proc.get_preset_name()
+            if not pn:
+                pn = ""
+            parts.append(pn)
 
         if not parts:
             if self.synth_slots:
