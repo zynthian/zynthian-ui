@@ -4510,7 +4510,8 @@ class zynthian_gui:
                 else:
                     self.websocket_broadcast_payload(*item)
 
-        self.websocket_server = zynthian_websocket_server(host="0.0.0.0", port=self.websocket_port)
+        # Localhost only: remote clients go through webconf (wss://<host>/zynws), behind its login
+        self.websocket_server = zynthian_websocket_server(host="127.0.0.1", port=self.websocket_port)
         self.websocket_server.set_fn_client_left(client_left)
         self.websocket_server.set_fn_new_client(new_client)
         self.websocket_server.set_fn_message_received(message_received)
