@@ -27,11 +27,13 @@ import copy
 import tkinter
 import logging
 #import traceback
-from time import sleep, monotonic
-from math import log10, sqrt
+
 from threading import Timer
+from math import log10, sqrt
+from time import sleep, monotonic
 from os.path import basename, splitext
 from PIL import Image, ImageTk, ImageDraw, ImageFont
+
 
 # Zynthian specific modules
 from zyncoder.zyncore import lib_zyncore
@@ -882,16 +884,25 @@ class zynthian_gui_mixer_strip():
                 self.canvas.coords(self.fader_horizontal, self.x, self.fader_y, self.x + self.wwidth * level, self.fader_y + self.balance_height)
 
     def draw_fader_text(self):
-        label_parts = self.chain.get_description(2).split("\n") + [""]
-        for i, label in enumerate(label_parts):
-            self.canvas.itemconfig(self.fader_text, text=label)
-            bounds = self.canvas.bbox(self.fader_text)
-            if bounds and bounds[3] - bounds[1] > self.fader_text_limit:
-                while bounds and bounds[3] - bounds[1] > self.fader_text_limit:
-                    label = label[:-1]
-                    self.canvas.itemconfig(self.fader_text, text=label)
-                    bounds = self.canvas.bbox(self.fader_text)
-                label_parts[i] = label + "..."
+        desc_parts = self.chain.get_description_parts(basepath=False, preset=True)
+        line1 = desc_parts[0]
+        if desc_parts[1] and not line1.endswith(desc_parts[1]):
+            line2 = desc_parts[1] + "/" + desc_parts[2]
+            vw = self.gui_mixer.font_fader.measure(line2)
+            if vw > self.fader_text_limit:
+                line2 = desc_parts[2]
+        else:
+            line2 = desc_parts[2]
+        label_parts = []
+        for line in [line1, line2]:
+            if line:
+                vw = self.gui_mixer.font_fader.measure(line)
+                if vw > self.fader_text_limit:
+                    while vw > self.fader_text_limit:
+                        line = line[:-1]
+                        vw = self.gui_mixer.font_fader.measure(line)
+                    line = line + "..."
+                label_parts.append(line)
         self.canvas.itemconfig(self.fader_text, text="\n".join(label_parts))
 
     def update_clip_progress(self, progress):
@@ -1386,7 +1397,7 @@ class zynthian_gui_mixer(zynthian_gui_base):
         self.mono_color = "#B0B0B0"
         font_size = min(int(0.5 * self.legend_height), int(0.25 * self.width))
         self.font = (zynthian_gui_config.font_family, font_size)
-        self.font_fader = (zynthian_gui_config.font_family, int(0.9 * font_size))
+        self.font_fader = tkinter.font.Font(family=zynthian_gui_config.font_family, size=int(0.9 * font_size))
         self.font_clip_state = (zynthian_gui_config.font_family, int(0.6 * font_size))
         self.font_clip_title = (zynthian_gui_config.font_family, int(0.8 * font_size))
         self.font_clip_title_small = ("sans-serif", int(0.65 * font_size))

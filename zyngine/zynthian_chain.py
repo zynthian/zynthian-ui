@@ -224,13 +224,14 @@ class zynthian_chain:
     def get_title(self):
         """Get chain title
 
-        Returns : User defined chain title or processor title if not set
+        Returns : User defined chain title or processor name if not set
         """
 
-        if self.title:
-            return self.title
+        parts = self.get_description_parts(basepath=False, preset=False)
+        if parts:
+            return parts[0]
         else:
-            return self.get_description_parts()[0]
+            return ""
 
     def get_description_parts(self, basepath=False, preset=False):
         """Get chain description parts, using synth or first processor
@@ -239,16 +240,6 @@ class zynthian_chain:
             - preset: include the selected preset
         """
         parts = []
-
-        if self.title:
-            parts.append(self.title)
-        elif self.chain_id == 0:
-            parts.append("Main")
-        elif not self.synth_slots and self.audio_thru:
-            if self.zynmixer_proc and self.zynmixer_proc.eng_code == "MR":
-                parts.append(f"Effect Return {self.zynmixer_proc.mixer_chan}")
-            else:
-                parts.append("Audio Input " + ','.join([str(i) for i in self.audio_in]))
 
         if self.synth_slots:
             proc = self.synth_slots[0][0]
@@ -259,17 +250,30 @@ class zynthian_chain:
         else:
             proc = None
 
-        if proc:
-            if basepath:
-                parts.append(proc.get_basepath())
+        if self.title:
+            parts.append(self.title)
+        else:
+            if self.chain_id == 0:
+                parts.append("Main")
+            elif not self.synth_slots and self.audio_thru:
+                if self.zynmixer_proc and self.zynmixer_proc.eng_code == "MR":
+                    parts.append(f"Effect Return {self.zynmixer_proc.mixer_chan}")
+                else:
+                    parts.append("Audio Input " + ','.join([str(i) for i in self.audio_in]))
+            elif proc:
+                if basepath:
+                    parts.append(proc.get_basepath())
+                else:
+                    name = proc.get_name()
+                    if name:
+                        parts.append(name)
+
+        if proc and preset:
+            if len(proc.bank_list) > 1:
+                parts.append(proc.get_bank_name())
             else:
-                name = proc.get_name()
-                if name:
-                    parts.append(name)
-            if preset:
-                preset_name = proc.get_preset_name()
-                if preset_name:
-                    parts.append(preset_name)
+                parts.append(None)
+            parts.append(proc.get_preset_name())
 
         if not parts:
             if self.synth_slots:
