@@ -158,9 +158,9 @@ class TestExtClock(unittest.TestCase):
         lib.setMetronomeMode(METRO_MODE_OFF)
         lib.transportStop(TRANSPORT_CLIENT_ALL)
         lib.setExtClockPPQN(PPQN_MIDI)  # Also resets the PLL
-        runner.run_seconds(0.1)
+        runner.run_until(runner.frame_time + server.seconds(0.1))
         lib.setTempo(DEFAULT_TEMPO)
-        runner.run_seconds(0.1)
+        runner.run_until(runner.frame_time + server.seconds(0.1))
         recorder.clear()
         with recorder.lock:
             probe.tempo = []
@@ -177,7 +177,7 @@ class TestExtClock(unittest.TestCase):
     def play(self, events, until, extra=0.5):
         """Send events and run until frame 'until' plus 'extra' seconds"""
         source.schedule(events)
-        runner.run(int(until) - runner.frame_time + server.seconds(extra))
+        runner.run_until(int(until) + server.seconds(extra))
         self.assertEqual(source.late, 0, "MIDI events were sent late")
 
     def out_clock(self):
@@ -289,12 +289,12 @@ class TestExtClock(unittest.TestCase):
         start = self.start_frame()
         ideal, clock = clock_pulses(start, [(6.0, 120)])
         source.schedule(clock)
-        runner.run(int(ideal[0]) - runner.frame_time + server.seconds(3.0))
+        runner.run_until(int(ideal[0]) + server.seconds(3.0))
         lib.setTempo(90.0)
-        runner.run(int(ideal[-1]) - runner.frame_time + server.seconds(0.01))
+        runner.run_until(int(ideal[-1]) + server.seconds(0.01))
         self.assertAlmostEqual(lib.getTempo(), 120.0, delta=0.5)
         # Once clock is lost, tempo can be set again
-        runner.run_seconds(1.0)
+        runner.run_until(runner.frame_time + server.seconds(1.0))
         lib.setTempo(90.0)
         self.assertAlmostEqual(lib.getTempo(), 90.0)
 
@@ -375,13 +375,13 @@ class TestExtClock(unittest.TestCase):
         ideal, clock = clock_pulses(start, [(14.0, 120)])
         first = PPQN_MIDI * 2
         source.schedule(clock + [(int(ideal[first]) - 100, MIDI_START)])
-        runner.run(int(ideal[0]) - runner.frame_time + server.seconds(4.0))
+        runner.run_until(int(ideal[0]) + server.seconds(4.0))
         recorder.discontinuities = 0
         xrun_frame = runner.frame_time
         staller.stall(stall)
         time.sleep(0.3)
         self.assertGreater(recorder.discontinuities, 0, "No xrun happened")
-        runner.run(int(ideal[-1]) - runner.frame_time + server.seconds(0.5))
+        runner.run_until(int(ideal[-1]) + server.seconds(0.5))
         # Beats aligned again 2 seconds after the xrun
         beat = int(np.ceil((np.searchsorted(ideal, xrun_frame + server.seconds(2.0)) - first) / PPQN_MIDI))
         self.check_beats(ideal, first + beat * PPQN_MIDI, beats=8, first_beat=beat)

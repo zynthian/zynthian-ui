@@ -199,27 +199,52 @@ class TestClient:
 
 
 class FreewheelRunner(TestClient):
-    """Run process cycles in freewheel mode for a given quantity of frames"""
+    """Run process cycles in freewheel mode, for a quantity of frames or until a frame time
+
+    On an xrun (e.g. a late cycle while the server switches in or out of freewheel, on a slow machine) JACK2
+    advances the frame time by the periods it missed, which were never processed. So:
+    - run(nframes) counts the frames actually processed: the clients process at least nframes of audio.
+    - run_until(frame) ends at a frame time, for scenarios laid out in frame time (events scheduled at
+      absolute frames), where a frame time jump is part of what is tested (e.g. a deliberate xrun).
+    """
 
     def __init__(self, server, name="zyntest_runner"):
         super().__init__(server, name)
-        self.target = None
+        self._lock = threading.Lock()
+        self._remaining = None  # Frames still to process (run)
+        self._until = None  # Frame time to reach (run_until)
         self.done = threading.Event()
 
     def process(self, frame, nframes):
-        if self.target is not None and frame + nframes >= self.target:
-            self.done.set()
+        # Locked: an exception in a process callback would stop this client for good
+        with self._lock:
+            if self._remaining is not None:
+                self._remaining -= nframes
+                if self._remaining <= 0:
+                    self.done.set()
+            if self._until is not None and frame + nframes >= self._until:
+                self.done.set()
 
     def run(self, nframes, timeout=60):
-        self.done.clear()
-        self.target = self.frame_time + nframes
+        """Process (at least) nframes"""
+        self._run(timeout, f"{nframes} frames", remaining=nframes)
+
+    def run_until(self, frame, timeout=60):
+        """Process until the cycle that reaches frame time 'frame'"""
+        self._run(timeout, f"until frame {frame}", until=frame)
+
+    def _run(self, timeout, what, remaining=None, until=None):
+        with self._lock:
+            self.done.clear()
+            self._remaining, self._until = remaining, until
         self.client.set_freewheel(True)
         try:
             if not self.done.wait(timeout):
-                raise TimeoutError(f"Freewheel run of {nframes} frames timed out")
+                raise TimeoutError(f"Freewheel run of {what} timed out")
         finally:
             self.client.set_freewheel(False)
-            self.target = None
+            with self._lock:
+                self._remaining = self._until = None
 
     def run_seconds(self, secs, timeout=60):
         self.run(self.server.seconds(secs), timeout)

@@ -2,7 +2,8 @@
 # -*- coding: utf-8 -*-
 """zynctl: drive a zynthian UI over its websocket and print the screen state as compact text.
 
-Usage: zynctl.py [--host HOST] [--port PORT] [--full] [--settle MS] [STEP ...]
+Usage: zynctl.py [--host HOST] [--url URL | --port PORT] [--ca FILE | --insecure] [--password PW]
+                 [--full] [--settle MS] [STEP ...]
 
 Steps run in order on one connection. After each step the client waits until the
 "screen_state" feedback settles and prints what changed; the full state is printed at the end.
@@ -21,7 +22,14 @@ Steps run in order on one connection. After each step the client waits until the
   noteoff:NOTE           Send the MIDI note-off
   cuias[:cat1,cat2]      Print the CUIA list (from zynthian_gui.py docstrings), filtered by category
 
-Environment: ZYNTHIAN_HOST (default zynthian.lan), ZYNTHIAN_WS_PORT (8370),
+Connection: the UI websocket (port 8370) only listens on the device's localhost. Remote clients go
+through webconf's bridge, ws://HOST/zynws (default) or wss://HOST/zynws (--url). While the root
+password is the default one, no login is needed; otherwise give it (--password) and zynctl logs into
+webconf to get the session cookie. --port connects straight to the UI websocket: on the device itself,
+the local desktop UI, through an SSH tunnel (ssh -N -L 8370:localhost:8370 root@HOST), or older UIs.
+
+Environment: ZYNTHIAN_HOST (default zynthian.lan), ZYNTHIAN_WS_URL, ZYNTHIAN_WS_PORT, ZYNTHIAN_PASSWORD,
+ZYNTHIAN_CA_FILE (zynthian CA, from https://HOST/cert/zynthian-ca.crt),
 ZYNTHIAN_UI_DIR (default ~/Zynthian/zynthian-ui, used by "cuias").
 """
 
@@ -33,6 +41,9 @@ import time
 import types
 import argparse
 import contextlib
+import http.client
+from http.cookies import SimpleCookie
+from urllib.parse import urlsplit, urlencode
 
 try:
 	import websocket
@@ -157,15 +168,56 @@ def get_path(state, path):
 	return node
 
 
+def webconf_login(ws_url, password, sslopt=None):
+	"""Log into webconf (same host as the websocket URL) and return its session cookie ("user=...")"""
+	u = urlsplit(ws_url)
+	if u.scheme == "wss":
+		import ssl
+		if sslopt and sslopt.get("cert_reqs") == ssl.CERT_NONE:
+			ctx = ssl._create_unverified_context()
+		else:
+			ctx = ssl.create_default_context(cafile=(sslopt or {}).get("ca_certs"))
+		conn = http.client.HTTPSConnection(u.netloc, timeout=10, context=ctx)
+	else:
+		conn = http.client.HTTPConnection(u.netloc, timeout=10)
+	try:
+		conn.request("POST", "/login", body=urlencode({"PASSWORD": password}),
+					 headers={"Content-Type": "application/x-www-form-urlencoded"})
+		resp = conn.getresponse()
+		cookies = SimpleCookie()
+		for value in resp.headers.get_all("Set-Cookie") or []:
+			cookies.load(value)
+	except Exception as e:
+		sys.exit(f"zynctl: can't log into webconf at {u.netloc}: {e}")
+	finally:
+		conn.close()
+	if "user" not in cookies:
+		sys.exit(f"zynctl: webconf login failed at {u.netloc} (wrong password?)")
+	return f"user={cookies['user'].value}"
+
+
 class ZynCtl:
 
-	def __init__(self, host, port, settle_ms, full):
-		self.url = f"ws://{host}:{port}"
+	def __init__(self, url, settle_ms, full, ca_file=None, insecure=False, password=None):
+		self.url = url
 		self.settle = settle_ms / 1000
 		self.full = full
 		self.state = {}
+		sslopt = None
+		if url.startswith("wss:"):
+			if insecure:
+				import ssl
+				sslopt = {"cert_reqs": ssl.CERT_NONE, "check_hostname": False}
+			elif ca_file:
+				sslopt = {"ca_certs": ca_file}
+		cookie = webconf_login(url, password, sslopt) if password else None
 		try:
-			self.ws = websocket.create_connection(self.url, timeout=5)
+			self.ws = websocket.create_connection(self.url, timeout=5, sslopt=sslopt, cookie=cookie)
+		except websocket.WebSocketBadStatusException as e:
+			if e.status_code == 403:
+				sys.exit(f"zynctl: {self.url} refused (403): the zynthian has a non-default password, "
+						 "give it with --password or ZYNTHIAN_PASSWORD")
+			sys.exit(f"zynctl: can't connect to {self.url}: {e}")
 		except Exception as e:
 			sys.exit(f"zynctl: can't connect to {self.url}: {e}")
 		self.ws.send("/subscribe screen_state")
@@ -507,7 +559,15 @@ def print_cuias(categories):
 def main():
 	ap = argparse.ArgumentParser(description="Drive a zynthian UI over websocket", add_help=True)
 	ap.add_argument("--host", default=os.environ.get("ZYNTHIAN_HOST", "zynthian.lan"))
-	ap.add_argument("--port", type=int, default=int(os.environ.get("ZYNTHIAN_WS_PORT", 8370)))
+	ap.add_argument("--url", default=os.environ.get("ZYNTHIAN_WS_URL"),
+					help="websocket URL (default ws://HOST/zynws, webconf's bridge), e.g. wss://HOST/zynws")
+	ap.add_argument("--port", type=int, default=os.environ.get("ZYNTHIAN_WS_PORT"),
+					help="connect straight to the UI websocket ws://HOST:PORT (on the device, local UI, SSH tunnel)")
+	ap.add_argument("--password", default=os.environ.get("ZYNTHIAN_PASSWORD"),
+					help="root password, if not the default one (logs into webconf)")
+	ap.add_argument("--ca", default=os.environ.get("ZYNTHIAN_CA_FILE"),
+					help="zynthian CA certificate file, for wss:// (from https://HOST/cert/zynthian-ca.crt)")
+	ap.add_argument("--insecure", action="store_true", help="wss:// without checking the certificate")
 	ap.add_argument("--settle", type=int, default=250, help="ms without state changes to consider a step done")
 	ap.add_argument("--full", action="store_true", help="print whole lists (default: window around the selection)")
 	ap.add_argument("steps", nargs="*")
@@ -519,7 +579,13 @@ def main():
 		print_cuias([c for c in cats.split(",") if c])
 		return
 
-	z = ZynCtl(a.host, a.port, a.settle, a.full)
+	if a.url:
+		url = a.url
+	elif a.port:
+		url = f"ws://{a.host}:{a.port}"
+	else:
+		url = f"ws://{a.host}/zynws"
+	z = ZynCtl(url, a.settle, a.full, ca_file=a.ca, insecure=a.insecure, password=a.password)
 	try:
 		for step in steps:
 			res = z.run_step(step)

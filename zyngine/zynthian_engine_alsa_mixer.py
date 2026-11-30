@@ -208,6 +208,46 @@ class zynthian_engine_alsa_mixer(zynthian_engine):
 
         return self.zctrls
 
+    @staticmethod
+    def get_ctrl_chan(config):
+        """Soundcard channel (0-based) of a mixer control, from its configuration (as returned by get_mixer_zctrls)
+
+        Returns None if the control applies to all channels (e.g. mono enums, switches shared by all channels)
+        """
+        graph_path = config.get("graph_path")
+        if callable(graph_path) or not graph_path:
+            return None
+        ctrl_name, idx, chan, ctrl_type, ctrl_array = graph_path
+        if ctrl_array:
+            # One ALSA control element per channel
+            return idx
+        # Enums & switches have a single value for all channels: guess the channel from the name
+        words = re.split(r"[\s_]+", ctrl_name.lower())
+        if "left" in words:
+            return 0
+        if "right" in words:
+            return 1
+        if ctrl_type in ("playback_level", "capture_level") and config.get("name") != ctrl_name:
+            # Multichannel level control => one zctrl per channel
+            return chan
+        return None
+
+    def get_io_ctrl_list(self, chans, group):
+        """Get the symbols of the mixer controls related to some soundcard inputs or outputs
+
+        chans : List of soundcard channels (0-based)
+        group : "input" or "output"
+        Returns list of symbols, to be passed as ctrl_list to the audio levels view
+        """
+        ctrl_list = []
+        for symbol, config in self.get_mixer_zctrls(self.device_name, None).items():
+            if config.get("group_symbol") != group:
+                continue
+            chan = self.get_ctrl_chan(config)
+            if chan is None or chan in chans:
+                ctrl_list.append(symbol)
+        return ctrl_list
+
     def get_mixer_zctrls(self, device_name, ctrl_list):
         _ctrls = {}
         if device_name:

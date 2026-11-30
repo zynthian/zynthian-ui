@@ -159,7 +159,10 @@ class zynthian_gui_admin(zynthian_gui_selector_info):
 
         self.list_data.append((None, 0, "> AUDIO"))
 
-        #self.list_data.append((self.audio_levels, 0, "Audio Levels", ["Show audio levels view.", "meters.png"]))
+        # Only when no switch gives access to the audio levels view (e.g. V4 classic wiring)
+        if not zynthian_gui_config.is_cuia_on_switch("SCREEN_ALSA_MIXER"):
+            self.list_data.append((self.audio_levels, 0, "Audio Levels",
+                                   ["Show audio levels view: soundcard input & output levels and other mixer controls.", "meters.png"]))
         self.list_data.append((self.pfl, 0, f"PFL Output ({zynthian_gui_config.pfl_output})", ["Select the audio output device for pre-fader listening.", "headphones.png"]))
         self.list_data.append((self.show_tts, 0, "ZynVoice", ["Text to speech accessibility options", "audio_options.png"]))
         if self.state_manager.allow_rbpi_headphones():
