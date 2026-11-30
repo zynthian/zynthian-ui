@@ -1155,6 +1155,28 @@ class test_grouping_texts(unittest.TestCase):
         self.assertIsNone(grouping.declared_words("/nonexistent"))
 
 
+class test_plugin_ports_beyond_main(plugin_hostd_case):
+    """A note input that reads MPE takes the chain's MPE switch: read off what plugin-hostd declares, never off the
+    plugin's name."""
+
+    def descriptor(self, ports):
+        path = os.path.join(self.tmp, "ports.descriptor.json")
+        with open(path, "w") as f:
+            json.dump({"plugin": {"id": "urn:test:big"}, "controls": [], "ports": ports}, f)
+        return path
+
+    def test_mpe_is_read_off_the_note_input_dialects(self):
+        mpe = [{"id": "notes", "kind": "note", "direction": "in", "dialects": ["clap", "midi", "midiMpe"]}]
+        self.serve(descriptors={"urn:test:big": self.descriptor(mpe)})
+        self.assertTrue(self.add(self.chain(), "PH/Big").engine.declares_mpe())
+
+    def test_no_mpe_dialect_or_an_mpe_output_is_no_mpe(self):
+        plain = [{"id": "notes", "kind": "note", "direction": "in", "dialects": ["clap", "midi"]},
+                 {"id": "arp", "kind": "note", "direction": "out", "dialects": ["midiMpe"]}]
+        self.serve(descriptors={"urn:test:big": self.descriptor(plain)})
+        self.assertFalse(self.add(self.chain(), "PH/Big").engine.declares_mpe())
+
+
 class test_plugin_window(plugin_hostd_case):
 
     def test_the_window_is_shown_and_hidden_by_instance(self):

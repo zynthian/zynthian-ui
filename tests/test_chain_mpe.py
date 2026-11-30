@@ -18,20 +18,22 @@ from zyngine import zynthian_chain as chain_mod
 zynthian_chain = test_refused_add.zynthian_chain
 
 
-def make_chain(eng_code, midi_chan):
+def make_chain(eng_code, midi_chan, declares=None):
     chain = object.__new__(zynthian_chain)
     chain.zmop_index = 3
     chain.midi_chan = midi_chan
     proc = mock.Mock(eng_code=eng_code)
+    if declares is not None:
+        proc.engine.declares_mpe.return_value = declares
     chain.synth_slots = [[proc]]
     chain.is_synth = lambda: True
     return chain
 
 
 class ChainMPE(unittest.TestCase):
-    def sent(self, eng_code, midi_chan):
+    def sent(self, eng_code, midi_chan, declares=None):
         with mock.patch.object(chain_mod, "lib_zyncore") as lib:
-            make_chain(eng_code, midi_chan).init_MPE()
+            make_chain(eng_code, midi_chan, declares).init_MPE()
         return [c.args for c in lib.zmop_send_ccontrol_change.call_args_list]
 
     def rpn(self, members):
@@ -51,6 +53,14 @@ class ChainMPE(unittest.TestCase):
     def test_ph_other_plugin_sends_nothing(self):
         self.assertEqual(self.sent("PH/Odin2", 0xFFFF), [])
         self.assertEqual(self.sent("JV/Odin2", 0xFFFF), [])
+
+    def test_ph_plugin_that_declares_mpe_gets_the_switch(self):
+        # any plugin-hostd plugin whose descriptor says its note input reads MPE, not a hand list of names
+        self.assertEqual(self.sent("PH/Vital", 0xFFFF, declares=True), self.rpn(15))
+        self.assertEqual(self.sent("PH/Vital", 5, declares=True), self.rpn(0))
+
+    def test_ph_plugin_that_declares_no_mpe_sends_nothing(self):
+        self.assertEqual(self.sent("PH/Odin2", 0xFFFF, declares=False), [])
 
 
 if __name__ == "__main__":

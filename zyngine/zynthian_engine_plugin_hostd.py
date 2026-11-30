@@ -1363,6 +1363,22 @@ class zynthian_engine_plugin_hostd(zynthian_engine):
         self.set_midi_chan(processor)
         processor.refresh_controllers()
 
+    # ---- What the plugin's note input reads: MPE ----
+
+    def declares_mpe(self):
+        """True when the plugin's descriptor says its note input reads MPE (a note port with the midiMpe dialect,
+        CLAP_NOTE_DIALECT_MIDI_MPE): the chain's MPE switch is then sent to it, whatever the plugin is called."""
+        path = self.descriptor_path()
+        if not path:
+            return False
+        try:
+            with open(path) as f:
+                ports = json.load(f).get("ports") or []
+        except (OSError, ValueError, AttributeError):
+            return False
+        return any(isinstance(p, dict) and p.get("kind") == "note" and p.get("direction") == "in"
+                   and "midiMpe" in (p.get("dialects") or ()) for p in ports)
+
     def below_bar_placement(self):
         """own for a plugin plugin-db does not answer shared for (it runs alone, or it is refused), after telling the
         daemon a refused one is the user's choice; None for the rest. It runs in plugin-hostd either way: no plugin is
