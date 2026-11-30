@@ -772,8 +772,19 @@ class zynthian_engine_pianoteq(zynthian_engine):
         return banks
 
     def set_bank(self, processor, bank):
-        #self.name = (f"Pianoteq {bank[0]}")
         return True
+
+    def get_name(self, processor=None):
+        """Get display name, including the loaded instrument (e.g. "Pianoteq Steinway Hamburg")"""
+
+        instrument = None
+        if self.preset and self.preset[3]:
+            instrument = self.preset[3]
+        elif processor and processor.bank_name:
+            instrument = processor.bank_name
+        if instrument:
+            return f"{self.nickname}: {instrument}"
+        return self.name
 
     # ----------------------------------------------------------------------------
     # Preset Managament
