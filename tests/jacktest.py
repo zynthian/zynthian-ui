@@ -199,27 +199,34 @@ class TestClient:
 
 
 class FreewheelRunner(TestClient):
-    """Run process cycles in freewheel mode for a given quantity of frames"""
+    """Run process cycles in freewheel mode for a given quantity of frames
+
+    The frames are counted as cycles are processed, not taken from the frame time: on an xrun (e.g. a late
+    cycle while the server switches to freewheel, on a slow machine) JACK2 advances the frame time by the
+    periods it missed, which were never processed, so a run measured in frame time could end early.
+    """
 
     def __init__(self, server, name="zyntest_runner"):
         super().__init__(server, name)
-        self.target = None
+        self.remaining = None  # Frames still to process in the current run
         self.done = threading.Event()
 
     def process(self, frame, nframes):
-        if self.target is not None and frame + nframes >= self.target:
-            self.done.set()
+        if self.remaining is not None:
+            self.remaining -= nframes
+            if self.remaining <= 0:
+                self.done.set()
 
     def run(self, nframes, timeout=60):
         self.done.clear()
-        self.target = self.frame_time + nframes
+        self.remaining = nframes
         self.client.set_freewheel(True)
         try:
             if not self.done.wait(timeout):
                 raise TimeoutError(f"Freewheel run of {nframes} frames timed out")
         finally:
             self.client.set_freewheel(False)
-            self.target = None
+            self.remaining = None
 
     def run_seconds(self, secs, timeout=60):
         self.run(self.server.seconds(secs), timeout)
