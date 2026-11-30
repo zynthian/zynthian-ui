@@ -745,88 +745,84 @@ class zynthian_gui:
                 screen_obj.hide()
 
     def show_screen(self, screen=None, hmode=SCREEN_HMODE_ADD, params=None):
-        self.screen_lock.acquire()
-        self.cancel_screen_timer()
-        # self.current_processor = None
+        with self.screen_lock:
+            self.cancel_screen_timer()
+            # self.current_processor = None
 
-        if screen is None:
-            if self.current_screen:
-                screen = self.get_current_screen()
-            else:
-                screen = "root"
-        if screen == "root":
-            try:
-                if self.screens["mixer"].launcher_mode:
-                    screen = "launcher"
+            if screen is None:
+                if self.current_screen:
+                    screen = self.get_current_screen()
                 else:
+                    screen = "root"
+            if screen == "root":
+                try:
+                    if self.screens["mixer"].launcher_mode:
+                        screen = "launcher"
+                    else:
+                        screen = "mixer"
+                except:
+                    logging.warning("Mixer view not yet created!")
                     screen = "mixer"
-            except:
-                logging.warning("Mixer view not yet created!")
-                screen = "mixer"
-        elif screen == "pated":
-            screen = self.screens["pattern_editor"].get_editor_screen()
-        elif screen == "mixer":
-            self.screens[screen].set_launcher_mode(False)
-        elif screen == "launcher":
-            self.screens[screen].set_launcher_mode(True)
-        elif screen == "alsa_mixer":
-            self.state_manager.alsa_mixer_processor.refresh_controllers(params)
-            if params:
-                # Showing a subset of controls (e.g. a soundcard input): start on its first page
-                self.state_manager.alsa_mixer_processor.current_screen_index = 0
-            self.current_processor = self.state_manager.alsa_mixer_processor
-        elif screen == "tempo":
-            self.state_manager.tempo_processor.refresh_controllers(params)
-            self.current_processor = self.state_manager.tempo_processor
-        elif screen == "audio2midi":
-            self.current_processor = self.state_manager.audio2midi_processor
-        elif screen == "audio_player":
-            if self.state_manager.audio_player:
-                self.current_processor = self.state_manager.audio_player
-                # self.state_manager.audio_player.refresh_controllers()
+            elif screen == "pated":
+                screen = self.screens["pattern_editor"].get_editor_screen()
+            elif screen == "mixer":
+                self.screens[screen].set_launcher_mode(False)
+            elif screen == "launcher":
+                self.screens[screen].set_launcher_mode(True)
+            elif screen == "alsa_mixer":
+                self.state_manager.alsa_mixer_processor.refresh_controllers(params)
+                if params:
+                    # Showing a subset of controls (e.g. a soundcard input): start on its first page
+                    self.state_manager.alsa_mixer_processor.current_screen_index = 0
+                self.current_processor = self.state_manager.alsa_mixer_processor
+            elif screen == "tempo":
+                self.state_manager.tempo_processor.refresh_controllers(params)
+                self.current_processor = self.state_manager.tempo_processor
+            elif screen == "audio2midi":
+                self.current_processor = self.state_manager.audio2midi_processor
+            elif screen == "audio_player":
+                if self.state_manager.audio_player:
+                    self.current_processor = self.state_manager.audio_player
+                    # self.state_manager.audio_player.refresh_controllers()
+                else:
+                    logging.error("Audio Player not created!")
+                    return
+            # WARNING! Modified to fix access to Audio Player file list (bank/presets) => Could have side effects!!
+            elif screen == "chain_control":
+                self.current_processor = self.chain_manager.active_chain.current_processor
+
+            if screen not in ("bank", "preset", "option"):
+                self.chain_manager.restore_presets()
+
+            root_screens = ("root", "mixer", "launcher")
+            if screen in root_screens and self.current_screen in root_screens:
+                dummy_show = True
             else:
-                logging.error("Audio Player not created!")
-                self.screen_lock.release()
+                dummy_show = False
+
+            if not dummy_show and not self.screens[screen].build_view():
+                # self.show_screen_reset("mixer")
+                self.close_screen()
                 return
-        # WARNING! Modified to fix access to Audio Player file list (bank/presets) => Could have side effects!!
-        elif screen == "chain_control":
-            self.current_processor = self.chain_manager.active_chain.current_processor
 
-        if screen not in ("bank", "preset", "option"):
-            self.chain_manager.restore_presets()
-
-        root_screens = ("root", "mixer", "launcher")
-        if screen in root_screens and self.current_screen in root_screens:
-            dummy_show = True
-        else:
-            dummy_show = False
-
-        if not dummy_show and not self.screens[screen].build_view():
-            self.screen_lock.release()
-            # self.show_screen_reset("mixer")
-            self.close_screen()
-            return
-
-        if hmode == zynthian_gui.SCREEN_HMODE_ADD:
-            if len(self.screen_history) == 0 or self.screen_history[-1] != screen:
+            if hmode == zynthian_gui.SCREEN_HMODE_ADD:
+                if len(self.screen_history) == 0 or self.screen_history[-1] != screen:
+                    self.prune_screen_history(screen)
+                    self.screen_history.append(screen)
+            elif hmode == zynthian_gui.SCREEN_HMODE_REPLACE:
+                self.screen_history.pop()
                 self.prune_screen_history(screen)
                 self.screen_history.append(screen)
-        elif hmode == zynthian_gui.SCREEN_HMODE_REPLACE:
-            self.screen_history.pop()
-            self.prune_screen_history(screen)
-            self.screen_history.append(screen)
-        elif hmode == zynthian_gui.SCREEN_HMODE_RESET:
-            self.screen_history = [screen]
+            elif hmode == zynthian_gui.SCREEN_HMODE_RESET:
+                self.screen_history = [screen]
 
-        if self.current_screen != screen:
-            self.current_screen = screen
-            if not dummy_show:
-                self.screens[screen].show()
-            if not dummy_show:
-                self.hide_screens(exclude=screen)
-            zynsigman.send(zynsigman.S_GUI, zynsigman.SS_GUI_SHOW_SCREEN, screen=screen)
-
-        self.screen_lock.release()
+            if self.current_screen != screen:
+                self.current_screen = screen
+                if not dummy_show:
+                    self.screens[screen].show()
+                if not dummy_show:
+                    self.hide_screens(exclude=screen)
+                zynsigman.send(zynsigman.S_GUI, zynsigman.SS_GUI_SHOW_SCREEN, screen=screen)
 
     def show_modal(self, screen=None):
         self.show_screen(screen, hmode=zynthian_gui.SCREEN_HMODE_ADD)
@@ -923,35 +919,31 @@ class zynthian_gui:
             return None
 
     def show_confirm(self, text, callback=None, cb_params=None, autoclose=True):
-        self.screen_lock.acquire()
-        self.screens['confirm'].show(text, callback, cb_params, autoclose)
-        self.current_screen = 'confirm'
-        self.hide_screens(exclude='confirm')
-        self.screen_lock.release()
+        with self.screen_lock:
+            self.screens['confirm'].show(text, callback, cb_params, autoclose)
+            self.current_screen = 'confirm'
+            self.hide_screens(exclude='confirm')
         zynsigman.send(zynsigman.S_GUI, zynsigman.SS_GUI_VIEW_STATE, view=self.screens['confirm'])
 
     def show_keyboard(self, callback, text="", max_chars=None):
         self.screens['keyboard'].set_mode(OSK_QWERTY)
-        self.screen_lock.acquire()
-        self.screens['keyboard'].show(callback, text, max_chars)
-        self.current_screen = 'keyboard'
-        self.hide_screens(exclude='keyboard')
-        self.screen_lock.release()
+        with self.screen_lock:
+            self.screens['keyboard'].show(callback, text, max_chars)
+            self.current_screen = 'keyboard'
+            self.hide_screens(exclude='keyboard')
 
     def show_numpad(self, callback, text="", max_chars=None):
         self.screens['keyboard'].set_mode(OSK_NUMPAD)
-        self.screen_lock.acquire()
-        self.screens['keyboard'].show(callback, text, max_chars)
-        self.current_screen = 'keyboard'
-        self.hide_screens(exclude='keyboard')
-        self.screen_lock.release()
+        with self.screen_lock:
+            self.screens['keyboard'].show(callback, text, max_chars)
+            self.current_screen = 'keyboard'
+            self.hide_screens(exclude='keyboard')
 
     def show_info(self, text, tms=None):
-        self.screen_lock.acquire()
-        self.screens['info'].show(text)
-        self.current_screen = 'info'
-        self.hide_screens(exclude='info')
-        self.screen_lock.release()
+        with self.screen_lock:
+            self.screens['info'].show(text)
+            self.current_screen = 'info'
+            self.hide_screens(exclude='info')
         if tms:
             zynthian_gui_config.top.after(tms, self.hide_info)
 
@@ -968,19 +960,17 @@ class zynthian_gui:
             self.screen_timer_id = zynthian_gui_config.top.after(tms, self.hide_info)
 
     def show_splash(self, text):
-        self.screen_lock.acquire()
-        self.screens['splash'].show(text)
-        self.current_screen = 'splash'
-        self.hide_screens(exclude='splash')
-        self.screen_lock.release()
+        with self.screen_lock:
+            self.screens['splash'].show(text)
+            self.current_screen = 'splash'
+            self.hide_screens(exclude='splash')
 
     def show_update_progress(self):
-        self.screen_lock.acquire()
-        self.cancel_screen_timer()
-        self.screens['update_progress'].show()
-        self.current_screen = 'update_progress'
-        self.hide_screens(exclude='update_progress')
-        self.screen_lock.release()
+        with self.screen_lock:
+            self.cancel_screen_timer()
+            self.screens['update_progress'].show()
+            self.current_screen = 'update_progress'
+            self.hide_screens(exclude='update_progress')
 
     def close_update_progress(self):
         if self.current_screen == 'update_progress':
@@ -996,38 +986,34 @@ class zynthian_gui:
     def show_loading(self, title="", details=""):
         self.screens['loading'].set_title(title)
         self.screens['loading'].set_details(details)
-        self.screen_lock.acquire()
-        self.screens['loading'].show()
-        self.current_screen = 'loading'
-        self.hide_screens(exclude='loading')
-        self.screen_lock.release()
+        with self.screen_lock:
+            self.screens['loading'].show()
+            self.current_screen = 'loading'
+            self.hide_screens(exclude='loading')
 
     def show_loading_error(self, title="", details=""):
         self.screens['loading'].set_error(title)
         self.screens['loading'].set_details(details)
-        self.screen_lock.acquire()
-        self.screens['loading'].show()
-        self.current_screen = 'loading'
-        self.hide_screens(exclude='loading')
-        self.screen_lock.release()
+        with self.screen_lock:
+            self.screens['loading'].show()
+            self.current_screen = 'loading'
+            self.hide_screens(exclude='loading')
 
     def show_loading_warning(self, title="", details=""):
         self.screens['loading'].set_warning(title)
         self.screens['loading'].set_details(details)
-        self.screen_lock.acquire()
-        self.screens['loading'].show()
-        self.current_screen = 'loading'
-        self.hide_screens(exclude='loading')
-        self.screen_lock.release()
+        with self.screen_lock:
+            self.screens['loading'].show()
+            self.current_screen = 'loading'
+            self.hide_screens(exclude='loading')
 
     def show_loading_success(self, title="", details=""):
         self.screens['loading'].set_warning(title)
         self.screens['loading'].set_details(details)
-        self.screen_lock.acquire()
-        self.screens['loading'].show()
-        self.current_screen = 'loading'
-        self.hide_screens(exclude='loading')
-        self.screen_lock.release()
+        with self.screen_lock:
+            self.screens['loading'].show()
+            self.current_screen = 'loading'
+            self.hide_screens(exclude='loading')
 
     def set_loading_title(self, title):
         self.screens['loading'].set_title(title)
@@ -2438,9 +2424,8 @@ class zynthian_gui:
 
         if params is None or self.current_screen in params:
             self.screens[self.current_screen].build_view()
-            self.screen_lock.acquire()
-            self.screens[self.current_screen].show()
-            self.screen_lock.release()
+            with self.screen_lock:
+                self.screens[self.current_screen].show()
 
     # -------------------------------------------------------------------
     # Menu, Chain Control & Options, Bank/Presets:

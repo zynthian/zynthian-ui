@@ -511,6 +511,7 @@ class zynthian_engine(zynthian_basic_engine):
 
     def get_preset_list(self, bank, processor=None):
         logging.info('Getting Preset List for %s: NOT IMPLEMENTED!', self.name)
+        return []
 
     def set_preset(self, processor, preset, preload=False):
         if isinstance(preset[1], int):
