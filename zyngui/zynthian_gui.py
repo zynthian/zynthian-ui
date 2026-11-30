@@ -4219,8 +4219,10 @@ class zynthian_gui:
                 state = {"screen": self.current_screen}
                 if screen_obj:
                     state["title"] = self.get_screen_title(screen_obj)
-                    if screen_obj.state_key:
-                        state[screen_obj.state_key] = screen_obj.get_state()
+                    # Some views are not zynthian_gui_base (e.g. help) and have no state
+                    state_key = getattr(screen_obj, "state_key", None)
+                    if state_key:
+                        state[state_key] = screen_obj.get_state()
                 sent, self.screen_state_sent = self.screen_state_sent, state
                 if full == 1:
                     # Send only the differences, unless the screen changed or some key was removed

@@ -1237,7 +1237,7 @@ class zynthian_gui_mixer(zynthian_gui_base):
         self.zynseq = self.state_manager.zynseq
         self.bpb = 4
         self.beat = 0
-        self.chain_strips = [] # List of channel strips excluding main mixbus, indexed by strip position
+        self.chain_strips = [] # List of chain strips, including the main mixbus, indexed by strip position
         self.state_changed = True
         self.press_event = None
         self.dragging = False # True if click/touch dragging
@@ -2078,7 +2078,7 @@ class zynthian_gui_mixer(zynthian_gui_base):
             self.right_canvas.itemconfig("launcher_show", state=tkinter.NORMAL)
             self.highlight_launcher()
             if self.shown:
-                self.zyngui.current_screen = "launcher"
+                self.set_current_screen("launcher")
             self.tts_title = "Launcher"
         else:
             self.left_canvas.itemconfig("fader", state=tkinter.NORMAL)
@@ -2088,7 +2088,7 @@ class zynthian_gui_mixer(zynthian_gui_base):
             self.left_canvas.itemconfig("launcher_show", state=tkinter.HIDDEN)
             self.right_canvas.itemconfig("launcher_show", state=tkinter.HIDDEN)
             if self.shown:
-                self.zyngui.current_screen = "mixer"
+                self.set_current_screen("mixer")
             self.tts_title = "Mixer"
 
         for strip in self.chain_strips:
@@ -2097,6 +2097,12 @@ class zynthian_gui_mixer(zynthian_gui_base):
         zynsigman.send(zynsigman.S_GUI, zynsigman.SS_GUI_LAUNCHER_MODE, mode=launcher_mode)
         if self.shown and self.zyngui.tts:
             self.zyngui.tts.announce(f"View: {self.tts_title}")
+
+    def set_current_screen(self, screen):
+        """Switch the shown root view between "mixer" and "launcher" (same view object), signaling the change"""
+        if self.zyngui.current_screen != screen:
+            self.zyngui.current_screen = screen
+            zynsigman.send(zynsigman.S_GUI, zynsigman.SS_GUI_SHOW_SCREEN, screen=screen)
 
     def toggle_launcher_mode(self):
         self.set_launcher_mode(not self.launcher_mode)
