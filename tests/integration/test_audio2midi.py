@@ -285,12 +285,9 @@ def test_controllers_saved_in_state(a2m):
 
 
 def test_help_page(a2m):
-    import os
+    # Only checks the path the UI advertises: the page itself lives in zynthian-help, which these tests must not depend on.
     sm, proc, lib = a2m
     assert proc.engine.custom_gui_help_fpath.endswith("/common/audio2midi.html")
-    repo_page = os.path.join(os.path.dirname(__file__), "..", "..", "help", "common", "audio2midi.html")
-    if os.path.isdir(os.path.join(os.path.dirname(repo_page), "..")):  # zynthian-help checked out next to the UI
-        assert os.path.isfile(repo_page)
 
 
 # --- Outputs: routing and activation ---------------------------------------------------------------------------------
