@@ -1,0 +1,1214 @@
+{
+ "layout": {
+  "origin": "authored",
+  "family": "dynamics",
+  "sections": [
+   {
+    "key": "comp",
+    "labelKey": null,
+    "label": "Comp"
+   },
+   {
+    "key": "key",
+    "labelKey": null,
+    "label": "Key"
+   },
+   {
+    "key": "duck",
+    "labelKey": null,
+    "label": "Duck"
+   }
+  ],
+  "controls": [
+   {
+    "symbol": "thresholdDb",
+    "param": 0,
+    "section": 0,
+    "sectionKey": "comp",
+    "widget": "knob",
+    "standard": {
+     "widget": "knob"
+    },
+    "labelKey": null,
+    "label": "Threshold",
+    "visible": null,
+    "mask": "0",
+    "unit": "dB",
+    "meaning": "threshold"
+   },
+   {
+    "symbol": "ratio",
+    "param": 1,
+    "section": 0,
+    "sectionKey": "comp",
+    "widget": "knob",
+    "standard": {
+     "widget": "knob"
+    },
+    "labelKey": null,
+    "label": "Ratio",
+    "visible": null,
+    "mask": "0",
+    "unit": "ratio",
+    "meaning": "ratio"
+   },
+   {
+    "symbol": "kneeDb",
+    "param": 2,
+    "section": 0,
+    "sectionKey": "comp",
+    "widget": "knob",
+    "standard": {
+     "widget": "knob"
+    },
+    "labelKey": null,
+    "label": "Knee",
+    "visible": null,
+    "mask": "0",
+    "unit": "dB",
+    "meaning": "knee"
+   },
+   {
+    "symbol": "attackMs",
+    "param": 3,
+    "section": 0,
+    "sectionKey": "comp",
+    "widget": "knob",
+    "standard": {
+     "widget": "knob"
+    },
+    "labelKey": null,
+    "label": "Attack",
+    "visible": null,
+    "mask": "0",
+    "unit": "ms",
+    "meaning": "attack"
+   },
+   {
+    "symbol": "releaseMs",
+    "param": 4,
+    "section": 0,
+    "sectionKey": "comp",
+    "widget": "knob",
+    "standard": {
+     "widget": "knob"
+    },
+    "labelKey": null,
+    "label": "Release",
+    "visible": null,
+    "mask": "0",
+    "unit": "ms",
+    "meaning": "release"
+   },
+   {
+    "symbol": "makeupDb",
+    "param": 5,
+    "section": 0,
+    "sectionKey": "comp",
+    "widget": "knob",
+    "standard": {
+     "widget": "knob"
+    },
+    "labelKey": null,
+    "label": "Makeup",
+    "visible": null,
+    "mask": "0",
+    "unit": "dB",
+    "meaning": "makeup"
+   },
+   {
+    "symbol": "mixPct",
+    "param": 6,
+    "section": 0,
+    "sectionKey": "comp",
+    "widget": "knob",
+    "standard": {
+     "widget": "knob"
+    },
+    "labelKey": null,
+    "label": "Mix",
+    "visible": null,
+    "mask": "0",
+    "unit": "percent",
+    "meaning": "wetDryRatio"
+   },
+   {
+    "symbol": "kind",
+    "param": 7,
+    "section": 0,
+    "sectionKey": "comp",
+    "widget": "auto",
+    "standard": {
+     "widget": "selector"
+    },
+    "labelKey": null,
+    "label": "Kind",
+    "visible": null,
+    "mask": "0",
+    "unit": "none",
+    "meaning": "type"
+   },
+   {
+    "symbol": "detectorOversampling",
+    "param": 8,
+    "section": 0,
+    "sectionKey": "comp",
+    "widget": "auto",
+    "standard": {
+     "widget": "selector"
+    },
+    "labelKey": null,
+    "label": "Detector Oversampling",
+    "visible": null,
+    "mask": "0",
+    "unit": "none",
+    "meaning": "mode"
+   },
+   {
+    "symbol": "detectorTopology",
+    "param": 9,
+    "section": 0,
+    "sectionKey": "comp",
+    "widget": "auto",
+    "standard": {
+     "widget": "selector"
+    },
+    "labelKey": null,
+    "label": "Detector Topology",
+    "visible": null,
+    "mask": "0",
+    "unit": "none",
+    "meaning": "type"
+   },
+   {
+    "symbol": "holdMs",
+    "param": 15,
+    "section": 0,
+    "sectionKey": "comp",
+    "widget": "knob",
+    "standard": {
+     "widget": "knob"
+    },
+    "labelKey": null,
+    "label": "Hold",
+    "visible": null,
+    "mask": "0",
+    "unit": "ms",
+    "meaning": "hold"
+   },
+   {
+    "symbol": "releaseMode",
+    "param": 19,
+    "section": 0,
+    "sectionKey": "comp",
+    "widget": "auto",
+    "standard": {
+     "widget": "selector"
+    },
+    "labelKey": null,
+    "label": "Release Mode",
+    "visible": null,
+    "mask": "0",
+    "unit": "none",
+    "meaning": "mode"
+   },
+   {
+    "symbol": "keySource",
+    "param": 10,
+    "section": 1,
+    "sectionKey": "key",
+    "widget": "auto",
+    "standard": {
+     "widget": "selector"
+    },
+    "labelKey": null,
+    "label": "Key Source",
+    "visible": null,
+    "mask": "0",
+    "unit": "none",
+    "meaning": "mode"
+   },
+   {
+    "symbol": "keyHpHz",
+    "param": 11,
+    "section": 1,
+    "sectionKey": "key",
+    "widget": "knob",
+    "standard": {
+     "widget": "knob"
+    },
+    "labelKey": null,
+    "label": "Key HP",
+    "visible": null,
+    "mask": "0",
+    "unit": "Hz",
+    "meaning": "lowCut"
+   },
+   {
+    "symbol": "keyLpHz",
+    "param": 12,
+    "section": 1,
+    "sectionKey": "key",
+    "widget": "knob",
+    "standard": {
+     "widget": "knob"
+    },
+    "labelKey": null,
+    "label": "Key LP",
+    "visible": null,
+    "mask": "0",
+    "unit": "Hz",
+    "meaning": "highCut"
+   },
+   {
+    "symbol": "keyTiltDb",
+    "param": 13,
+    "section": 1,
+    "sectionKey": "key",
+    "widget": "knob",
+    "standard": {
+     "widget": "knob"
+    },
+    "labelKey": null,
+    "label": "Key Tilt",
+    "visible": null,
+    "mask": "0",
+    "unit": "dBPerOct",
+    "meaning": "tone"
+   },
+   {
+    "symbol": "keyListen",
+    "param": 14,
+    "section": 1,
+    "sectionKey": "key",
+    "widget": "switch",
+    "standard": {
+     "widget": "switch"
+    },
+    "labelKey": null,
+    "label": "Key Listen",
+    "visible": null,
+    "mask": "0",
+    "unit": "none",
+    "meaning": "listen"
+   },
+   {
+    "symbol": "detectLink",
+    "param": 16,
+    "section": 1,
+    "sectionKey": "key",
+    "widget": "auto",
+    "standard": {
+     "widget": "selector"
+    },
+    "labelKey": null,
+    "label": "Detect Link",
+    "visible": null,
+    "mask": "0",
+    "unit": "none",
+    "meaning": "link"
+   },
+   {
+    "symbol": "duck",
+    "param": 17,
+    "section": 2,
+    "sectionKey": "duck",
+    "widget": "switch",
+    "standard": {
+     "widget": "switch"
+    },
+    "labelKey": null,
+    "label": "Duck",
+    "visible": null,
+    "mask": "0",
+    "unit": "none",
+    "meaning": "enabled"
+   },
+   {
+    "symbol": "rangeDb",
+    "param": 18,
+    "section": 2,
+    "sectionKey": "duck",
+    "widget": "knob",
+    "standard": {
+     "widget": "knob"
+    },
+    "labelKey": null,
+    "label": "Duck Range",
+    "visible": null,
+    "mask": "0",
+    "unit": "dB",
+    "meaning": "range"
+   }
+  ],
+  "roles": [
+   {
+    "role": "threshold",
+    "index": 0,
+    "symbol": "thresholdDb",
+    "param": 0,
+    "unit": "dB"
+   },
+   {
+    "role": "ratio",
+    "index": 0,
+    "symbol": "ratio",
+    "param": 1,
+    "unit": "ratio"
+   },
+   {
+    "role": "knee",
+    "index": 0,
+    "symbol": "kneeDb",
+    "param": 2,
+    "unit": "dB"
+   },
+   {
+    "role": "attack",
+    "index": 0,
+    "symbol": "attackMs",
+    "param": 3,
+    "unit": "ms"
+   },
+   {
+    "role": "release",
+    "index": 0,
+    "symbol": "releaseMs",
+    "param": 4,
+    "unit": "ms"
+   },
+   {
+    "role": "makeup",
+    "index": 0,
+    "symbol": "makeupDb",
+    "param": 5,
+    "unit": "dB"
+   },
+   {
+    "role": "mix",
+    "index": 0,
+    "symbol": "mixPct",
+    "param": 6,
+    "unit": "percent"
+   }
+  ],
+  "unpublished": [],
+  "displays": [
+   {
+    "kind": "transfer_curve",
+    "axis": "linear",
+    "section": 0,
+    "sectionKey": "comp",
+    "source": "family",
+    "meters": [
+     1,
+     2
+    ],
+    "curve": null,
+    "floor": null,
+    "labelKey": null,
+    "label": "Comp",
+    "basis": "modelled"
+   },
+   {
+    "kind": "gain_reduction_bar",
+    "axis": "linear",
+    "section": 0,
+    "sectionKey": "comp",
+    "source": "meters",
+    "meters": [
+     0,
+     null
+    ],
+    "curve": null,
+    "floor": null,
+    "labelKey": "panel.label.gain.reduction",
+    "label": "Gain reduction",
+    "basis": "modelled"
+   }
+  ],
+  "defaults": [],
+  "ports": {
+   "inputs": [
+    {
+     "id": 0,
+     "name": "in",
+     "role": "main",
+     "channels": 2
+    },
+    {
+     "id": 1,
+     "name": "key",
+     "role": "sidechain",
+     "channels": 1
+    }
+   ],
+   "outputs": [
+    {
+     "id": 0,
+     "name": "out",
+     "role": "main",
+     "channels": 2
+    }
+   ],
+   "sidechain": true,
+   "notes": false
+  },
+  "easy": [
+   "thresholdDb",
+   "ratio",
+   "makeupDb",
+   "mixPct",
+   "attackMs",
+   "releaseMs"
+  ],
+  "meters": [
+   {
+    "declared": true,
+    "symbol": "compGr",
+    "widget": "meter",
+    "kind": "gain-reduction",
+    "measurement": "gain-reduction",
+    "unit": "dB",
+    "min": -60,
+    "max": 0,
+    "channels": 1,
+    "held": true,
+    "clip": false,
+    "label": "Gain reduction",
+    "labelKey": null,
+    "section": 0,
+    "sectionKey": "comp"
+   },
+   {
+    "declared": true,
+    "symbol": "compIn",
+    "widget": "meter",
+    "kind": "level",
+    "measurement": "peak",
+    "unit": "dBFS",
+    "min": -60,
+    "max": 6,
+    "channels": 2,
+    "held": true,
+    "clip": true,
+    "label": "Input level",
+    "labelKey": null,
+    "section": 0,
+    "sectionKey": "comp"
+   },
+   {
+    "declared": true,
+    "symbol": "compOut",
+    "widget": "meter",
+    "kind": "level",
+    "measurement": "peak",
+    "unit": "dBFS",
+    "min": -60,
+    "max": 6,
+    "channels": 2,
+    "held": true,
+    "clip": true,
+    "label": "Output level",
+    "labelKey": null,
+    "section": 0,
+    "sectionKey": "comp"
+   },
+   {
+    "declared": true,
+    "symbol": "compKey",
+    "widget": "meter",
+    "kind": "level",
+    "measurement": null,
+    "unit": "dBFS",
+    "min": -60,
+    "max": 0,
+    "channels": 1,
+    "held": true,
+    "clip": false,
+    "label": "Key level",
+    "labelKey": null,
+    "section": 0,
+    "sectionKey": "comp"
+   }
+  ],
+  "meterRefusals": [],
+  "words": {
+   "meters": {
+    "labelKey": "panel.label.meters",
+    "label": "Meters"
+   },
+   "more": {
+    "labelKey": "panel.label.more",
+    "label": "More"
+   },
+   "unheld": {
+    "labelKey": "panel.label.unheld",
+    "label": "unheld"
+   },
+   "gainReduction": {
+    "labelKey": "panel.label.gain.reduction",
+    "label": "Gain reduction"
+   }
+  }
+ },
+ "description": {
+  "family": "dynamics",
+  "fingerprint": "35b741285fb0750931e348e0e9a2aba6e59f9fc1e3f961a15ab8830a44eca80d",
+  "easy": [
+   "thresholdDb",
+   "ratio",
+   "makeupDb",
+   "mixPct",
+   "attackMs",
+   "releaseMs"
+  ],
+  "params": [
+   {
+    "kind": "number",
+    "symbol": "thresholdDb",
+    "name": "Threshold",
+    "unit": "dB",
+    "scale": "stepped",
+    "step": 1,
+    "min": -60,
+    "max": 0,
+    "default": -18
+   },
+   {
+    "kind": "number",
+    "symbol": "ratio",
+    "name": "Ratio",
+    "unit": "ratio",
+    "scale": "linear",
+    "step": 0,
+    "min": 1,
+    "max": 20,
+    "default": 4
+   },
+   {
+    "kind": "number",
+    "symbol": "kneeDb",
+    "name": "Knee",
+    "unit": "dB",
+    "scale": "linear",
+    "step": 0,
+    "min": 0,
+    "max": 24,
+    "default": 6
+   },
+   {
+    "kind": "number",
+    "symbol": "attackMs",
+    "name": "Attack",
+    "unit": "ms",
+    "scale": "linear",
+    "step": 0,
+    "min": 0.1,
+    "max": 100,
+    "default": 5
+   },
+   {
+    "kind": "number",
+    "symbol": "releaseMs",
+    "name": "Release",
+    "unit": "ms",
+    "scale": "stepped",
+    "step": 1,
+    "min": 5,
+    "max": 3000,
+    "default": 200
+   },
+   {
+    "kind": "number",
+    "symbol": "makeupDb",
+    "name": "Makeup",
+    "unit": "dB",
+    "scale": "linear",
+    "step": 0,
+    "min": 0,
+    "max": 24,
+    "default": 0
+   },
+   {
+    "kind": "number",
+    "symbol": "mixPct",
+    "name": "Mix",
+    "unit": "percent",
+    "scale": "stepped",
+    "step": 1,
+    "min": 0,
+    "max": 100,
+    "default": 100
+   },
+   {
+    "kind": "number",
+    "symbol": "kind",
+    "name": "Kind",
+    "unit": "none",
+    "scale": "stepped",
+    "step": 1,
+    "min": 0,
+    "max": 1,
+    "default": 0,
+    "enumLabels": [
+     "Compressor",
+     "Limiter"
+    ]
+   },
+   {
+    "kind": "number",
+    "symbol": "detectorOversampling",
+    "name": "Detector Oversampling",
+    "unit": "none",
+    "scale": "stepped",
+    "step": 1,
+    "min": 0,
+    "max": 2,
+    "default": 0,
+    "enumLabels": [
+     "Auto",
+     "Off",
+     "4x"
+    ]
+   },
+   {
+    "kind": "number",
+    "symbol": "detectorTopology",
+    "name": "Detector Topology",
+    "unit": "none",
+    "scale": "stepped",
+    "step": 1,
+    "min": 0,
+    "max": 1,
+    "default": 0,
+    "enumLabels": [
+     "Feedforward",
+     "Feedback"
+    ]
+   },
+   {
+    "kind": "number",
+    "symbol": "keySource",
+    "name": "Key Source",
+    "unit": "none",
+    "scale": "stepped",
+    "step": 1,
+    "min": 0,
+    "max": 1,
+    "default": 0,
+    "enumLabels": [
+     "Self",
+     "Sidechain"
+    ]
+   },
+   {
+    "kind": "number",
+    "symbol": "keyHpHz",
+    "name": "Key HP",
+    "unit": "Hz",
+    "scale": "stepped",
+    "step": 1,
+    "min": 0,
+    "max": 2000,
+    "default": 0
+   },
+   {
+    "kind": "number",
+    "symbol": "keyLpHz",
+    "name": "Key LP",
+    "unit": "Hz",
+    "scale": "stepped",
+    "step": 1,
+    "min": 0,
+    "max": 20000,
+    "default": 0
+   },
+   {
+    "kind": "number",
+    "symbol": "keyTiltDb",
+    "name": "Key Tilt",
+    "unit": "dBPerOct",
+    "scale": "linear",
+    "step": 0,
+    "min": -6,
+    "max": 6,
+    "default": 0
+   },
+   {
+    "kind": "number",
+    "symbol": "keyListen",
+    "name": "Key Listen",
+    "unit": "none",
+    "scale": "stepped",
+    "step": 1,
+    "min": 0,
+    "max": 1,
+    "default": 0
+   },
+   {
+    "kind": "number",
+    "symbol": "holdMs",
+    "name": "Hold",
+    "unit": "ms",
+    "scale": "stepped",
+    "step": 1,
+    "min": 0,
+    "max": 2000,
+    "default": 0
+   },
+   {
+    "kind": "number",
+    "symbol": "detectLink",
+    "name": "Detect Link",
+    "unit": "none",
+    "scale": "stepped",
+    "step": 1,
+    "min": 0,
+    "max": 3,
+    "default": 0,
+    "enumLabels": [
+     "Linked",
+     "Mid",
+     "Side",
+     "Max"
+    ]
+   },
+   {
+    "kind": "number",
+    "symbol": "duck",
+    "name": "Duck",
+    "unit": "none",
+    "scale": "stepped",
+    "step": 1,
+    "min": 0,
+    "max": 1,
+    "default": 0
+   },
+   {
+    "kind": "number",
+    "symbol": "rangeDb",
+    "name": "Duck Range",
+    "unit": "dB",
+    "scale": "stepped",
+    "step": 1,
+    "min": -40,
+    "max": 0,
+    "default": -12
+   },
+   {
+    "kind": "number",
+    "symbol": "releaseMode",
+    "name": "Release Mode",
+    "unit": "none",
+    "scale": "stepped",
+    "step": 1,
+    "min": 0,
+    "max": 2,
+    "default": 0,
+    "enumLabels": [
+     "Fixed",
+     "Opto",
+     "Auto"
+    ]
+   }
+  ],
+  "sections": [
+   {
+    "key": "comp",
+    "labelKey": "",
+    "label": "Comp"
+   },
+   {
+    "key": "key",
+    "labelKey": "",
+    "label": "Key"
+   },
+   {
+    "key": "duck",
+    "labelKey": "",
+    "label": "Duck"
+   }
+  ],
+  "controls": [
+   {
+    "symbol": "thresholdDb",
+    "section": "comp",
+    "widget": "knob",
+    "labelKey": "",
+    "label": "Threshold",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "ratio",
+    "section": "comp",
+    "widget": "knob",
+    "labelKey": "",
+    "label": "Ratio",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "kneeDb",
+    "section": "comp",
+    "widget": "knob",
+    "labelKey": "",
+    "label": "Knee",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "attackMs",
+    "section": "comp",
+    "widget": "knob",
+    "labelKey": "",
+    "label": "Attack",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "releaseMs",
+    "section": "comp",
+    "widget": "knob",
+    "labelKey": "",
+    "label": "Release",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "makeupDb",
+    "section": "comp",
+    "widget": "knob",
+    "labelKey": "",
+    "label": "Makeup",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "mixPct",
+    "section": "comp",
+    "widget": "knob",
+    "labelKey": "",
+    "label": "Mix",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "kind",
+    "section": "comp",
+    "widget": "auto",
+    "labelKey": "",
+    "label": "Kind",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "detectorOversampling",
+    "section": "comp",
+    "widget": "auto",
+    "labelKey": "",
+    "label": "Detector Oversampling",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "detectorTopology",
+    "section": "comp",
+    "widget": "auto",
+    "labelKey": "",
+    "label": "Detector Topology",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "holdMs",
+    "section": "comp",
+    "widget": "knob",
+    "labelKey": "",
+    "label": "Hold",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "releaseMode",
+    "section": "comp",
+    "widget": "auto",
+    "labelKey": "",
+    "label": "Release Mode",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "keySource",
+    "section": "key",
+    "widget": "auto",
+    "labelKey": "",
+    "label": "Key Source",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "keyHpHz",
+    "section": "key",
+    "widget": "knob",
+    "labelKey": "",
+    "label": "Key HP",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "keyLpHz",
+    "section": "key",
+    "widget": "knob",
+    "labelKey": "",
+    "label": "Key LP",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "keyTiltDb",
+    "section": "key",
+    "widget": "knob",
+    "labelKey": "",
+    "label": "Key Tilt",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "keyListen",
+    "section": "key",
+    "widget": "switch",
+    "labelKey": "",
+    "label": "Key Listen",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "detectLink",
+    "section": "key",
+    "widget": "auto",
+    "labelKey": "",
+    "label": "Detect Link",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "duck",
+    "section": "duck",
+    "widget": "switch",
+    "labelKey": "",
+    "label": "Duck",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "rangeDb",
+    "section": "duck",
+    "widget": "knob",
+    "labelKey": "",
+    "label": "Duck Range",
+    "visibleWhen": null
+   }
+  ],
+  "meters": [
+   {
+    "symbol": "compGr",
+    "section": "comp",
+    "kind": "gain-reduction",
+    "measurement": "gain-reduction",
+    "unit": "dB",
+    "unitText": "dB",
+    "min": -60,
+    "max": 0,
+    "channels": 1,
+    "held": true,
+    "clip": false,
+    "labelKey": "",
+    "label": "Gain reduction"
+   },
+   {
+    "symbol": "compIn",
+    "section": "comp",
+    "kind": "level",
+    "measurement": "peak",
+    "unit": "dBFS",
+    "unitText": "dBFS",
+    "min": -60,
+    "max": 6,
+    "channels": 2,
+    "held": true,
+    "clip": true,
+    "labelKey": "",
+    "label": "Input level"
+   },
+   {
+    "symbol": "compOut",
+    "section": "comp",
+    "kind": "level",
+    "measurement": "peak",
+    "unit": "dBFS",
+    "unitText": "dBFS",
+    "min": -60,
+    "max": 6,
+    "channels": 2,
+    "held": true,
+    "clip": true,
+    "labelKey": "",
+    "label": "Output level"
+   },
+   {
+    "symbol": "compKey",
+    "section": "comp",
+    "kind": "level",
+    "measurement": null,
+    "unit": "dBFS",
+    "unitText": "dBFS",
+    "min": -60,
+    "max": 0,
+    "channels": 1,
+    "held": true,
+    "clip": false,
+    "labelKey": "",
+    "label": "Key level"
+   }
+  ],
+  "roles": [
+   {
+    "role": "threshold",
+    "index": 0,
+    "symbol": "thresholdDb",
+    "unit": "dB"
+   },
+   {
+    "role": "ratio",
+    "index": 0,
+    "symbol": "ratio",
+    "unit": "ratio"
+   },
+   {
+    "role": "knee",
+    "index": 0,
+    "symbol": "kneeDb",
+    "unit": "dB"
+   },
+   {
+    "role": "attack",
+    "index": 0,
+    "symbol": "attackMs",
+    "unit": "ms"
+   },
+   {
+    "role": "release",
+    "index": 0,
+    "symbol": "releaseMs",
+    "unit": "ms"
+   },
+   {
+    "role": "makeup",
+    "index": 0,
+    "symbol": "makeupDb",
+    "unit": "dB"
+   },
+   {
+    "role": "mix",
+    "index": 0,
+    "symbol": "mixPct",
+    "unit": "percent"
+   }
+  ],
+  "displays": [
+   {
+    "kind": "transfer_curve",
+    "axis": "linear",
+    "section": "comp",
+    "source": "family",
+    "meterIds": [
+     1,
+     2
+    ],
+    "curveIndex": null,
+    "floor": null,
+    "labelKey": "",
+    "label": "Comp",
+    "basis": "modelled"
+   },
+   {
+    "kind": "gain_reduction_bar",
+    "axis": "linear",
+    "section": "comp",
+    "source": "meters",
+    "meterIds": [
+     0,
+     null
+    ],
+    "curveIndex": null,
+    "floor": null,
+    "labelKey": "panel.label.gain.reduction",
+    "label": "Gain reduction",
+    "basis": "modelled"
+   }
+  ],
+  "words": {
+   "meters": {
+    "labelKey": "panel.label.meters",
+    "label": "Meters"
+   },
+   "more": {
+    "labelKey": "panel.label.more",
+    "label": "More"
+   },
+   "unheld": {
+    "labelKey": "panel.label.unheld",
+    "label": "unheld"
+   },
+   "gainReduction": {
+    "labelKey": "panel.label.gain.reduction",
+    "label": "Gain reduction"
+   }
+  },
+  "pages": [
+   {
+    "section": null,
+    "sectionName": "Easy",
+    "pageName": "Easy",
+    "ids": [
+     0,
+     1,
+     5,
+     6,
+     3,
+     4,
+     null,
+     null
+    ]
+   },
+   {
+    "section": 0,
+    "sectionName": "Comp",
+    "pageName": "Comp",
+    "ids": [
+     2,
+     7,
+     8,
+     9,
+     15,
+     19,
+     null,
+     null
+    ]
+   },
+   {
+    "section": 1,
+    "sectionName": "Key",
+    "pageName": "Key",
+    "ids": [
+     10,
+     11,
+     12,
+     13,
+     14,
+     16,
+     null,
+     null
+    ]
+   },
+   {
+    "section": 2,
+    "sectionName": "Duck",
+    "pageName": "Duck",
+    "ids": [
+     17,
+     18,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   }
+  ]
+ }
+}

@@ -1,0 +1,3071 @@
+{
+ "layout": {
+  "origin": "authored",
+  "family": "eq",
+  "sections": [
+   {
+    "key": "bands.band_1",
+    "labelKey": null,
+    "label": "Bands",
+    "matrix": {
+     "orientation": "columns",
+     "title": "Bands",
+     "heads": [
+      {
+       "label": "HPF",
+       "on": {
+        "symbol": "hpf_on",
+        "sense": "on"
+       },
+       "edge": "hpf"
+      },
+      {
+       "label": "Band 1",
+       "on": {
+        "symbol": "b1_on",
+        "sense": "on"
+       },
+       "edge": null
+      },
+      {
+       "label": "Band 2",
+       "on": {
+        "symbol": "b2_on",
+        "sense": "on"
+       },
+       "edge": null
+      },
+      {
+       "label": "Band 3",
+       "on": {
+        "symbol": "b3_on",
+        "sense": "on"
+       },
+       "edge": null
+      },
+      {
+       "label": "Band 4",
+       "on": {
+        "symbol": "b4_on",
+        "sense": "on"
+       },
+       "edge": null
+      },
+      {
+       "label": "Band 5",
+       "on": {
+        "symbol": "b5_on",
+        "sense": "on"
+       },
+       "edge": null
+      },
+      {
+       "label": "Band 6",
+       "on": {
+        "symbol": "b6_on",
+        "sense": "on"
+       },
+       "edge": null
+      },
+      {
+       "label": "Band 7",
+       "on": {
+        "symbol": "b7_on",
+        "sense": "on"
+       },
+       "edge": null
+      },
+      {
+       "label": "Band 8",
+       "on": {
+        "symbol": "b8_on",
+        "sense": "on"
+       },
+       "edge": null
+      },
+      {
+       "label": "LPF",
+       "on": {
+        "symbol": "lpf_on",
+        "sense": "on"
+       },
+       "edge": "lpf"
+      }
+     ],
+     "rows": [
+      {
+       "label": "On",
+       "head": true
+      },
+      {
+       "label": "Frequency"
+      },
+      {
+       "label": "Gain",
+       "labels": [
+        "Slope",
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        "Slope"
+       ]
+      },
+      {
+       "label": "Q"
+      },
+      {
+       "label": "Type"
+      }
+     ],
+     "cells": [
+      [
+       "hpf_on",
+       "b1_on",
+       "b2_on",
+       "b3_on",
+       "b4_on",
+       "b5_on",
+       "b6_on",
+       "b7_on",
+       "b8_on",
+       "lpf_on"
+      ],
+      [
+       "hpf_freq",
+       "b1_freq",
+       "b2_freq",
+       "b3_freq",
+       "b4_freq",
+       "b5_freq",
+       "b6_freq",
+       "b7_freq",
+       "b8_freq",
+       "lpf_freq"
+      ],
+      [
+       "hpf_slope",
+       "b1_gain",
+       "b2_gain",
+       "b3_gain",
+       "b4_gain",
+       "b5_gain",
+       "b6_gain",
+       "b7_gain",
+       "b8_gain",
+       "lpf_slope"
+      ],
+      [
+       null,
+       "b1_q",
+       "b2_q",
+       "b3_q",
+       "b4_q",
+       "b5_q",
+       "b6_q",
+       "b7_q",
+       "b8_q",
+       null
+      ],
+      [
+       null,
+       "b1_type",
+       "b2_type",
+       "b3_type",
+       "b4_type",
+       "b5_type",
+       "b6_type",
+       "b7_type",
+       "b8_type",
+       null
+      ]
+     ]
+    }
+   }
+  ],
+  "controls": [
+   {
+    "symbol": "hpf_on",
+    "param": 0,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "switch",
+    "standard": {
+     "widget": "switch"
+    },
+    "labelKey": null,
+    "label": "HPF On",
+    "visible": null,
+    "mask": "0",
+    "unit": "none",
+    "meaning": "enabled"
+   },
+   {
+    "symbol": "hpf_freq",
+    "param": 1,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "knob",
+    "standard": {
+     "widget": "knob"
+    },
+    "labelKey": null,
+    "label": "HPF Frequency",
+    "visible": null,
+    "mask": "0",
+    "unit": "Hz",
+    "meaning": "lowCut"
+   },
+   {
+    "symbol": "hpf_slope",
+    "param": 2,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "auto",
+    "standard": {
+     "widget": "selector"
+    },
+    "labelKey": null,
+    "label": "HPF Slope",
+    "visible": null,
+    "mask": "0",
+    "unit": "dBPerOct",
+    "meaning": "slope"
+   },
+   {
+    "symbol": "lpf_on",
+    "param": 3,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "switch",
+    "standard": {
+     "widget": "switch"
+    },
+    "labelKey": null,
+    "label": "LPF On",
+    "visible": null,
+    "mask": "0",
+    "unit": "none",
+    "meaning": "enabled"
+   },
+   {
+    "symbol": "lpf_freq",
+    "param": 4,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "knob",
+    "standard": {
+     "widget": "knob"
+    },
+    "labelKey": null,
+    "label": "LPF Frequency",
+    "visible": null,
+    "mask": "0",
+    "unit": "Hz",
+    "meaning": "highCut"
+   },
+   {
+    "symbol": "lpf_slope",
+    "param": 5,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "auto",
+    "standard": {
+     "widget": "selector"
+    },
+    "labelKey": null,
+    "label": "LPF Slope",
+    "visible": null,
+    "mask": "0",
+    "unit": "dBPerOct",
+    "meaning": "slope"
+   },
+   {
+    "symbol": "b1_type",
+    "param": 6,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "auto",
+    "standard": {
+     "widget": "selector"
+    },
+    "labelKey": null,
+    "label": "Band 1 Type",
+    "visible": null,
+    "mask": "0",
+    "unit": "none",
+    "meaning": "type"
+   },
+   {
+    "symbol": "b1_freq",
+    "param": 7,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "knob",
+    "standard": {
+     "widget": "knob"
+    },
+    "labelKey": null,
+    "label": "Band 1 Frequency",
+    "visible": null,
+    "mask": "0",
+    "unit": "Hz",
+    "meaning": "frequency"
+   },
+   {
+    "symbol": "b1_gain",
+    "param": 8,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "knob",
+    "standard": {
+     "widget": "knob"
+    },
+    "labelKey": null,
+    "label": "Band 1 Gain",
+    "visible": null,
+    "mask": "0",
+    "unit": "dB",
+    "meaning": "gain"
+   },
+   {
+    "symbol": "b1_q",
+    "param": 9,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "knob",
+    "standard": {
+     "widget": "knob"
+    },
+    "labelKey": null,
+    "label": "Band 1 Q",
+    "visible": null,
+    "mask": "0",
+    "unit": "none",
+    "meaning": "q"
+   },
+   {
+    "symbol": "b1_on",
+    "param": 10,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "switch",
+    "standard": {
+     "widget": "switch"
+    },
+    "labelKey": null,
+    "label": "Band 1 On",
+    "visible": null,
+    "mask": "0",
+    "unit": "none",
+    "meaning": "enabled"
+   },
+   {
+    "symbol": "b2_type",
+    "param": 11,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "auto",
+    "standard": {
+     "widget": "selector"
+    },
+    "labelKey": null,
+    "label": "Band 2 Type",
+    "visible": null,
+    "mask": "0",
+    "unit": "none",
+    "meaning": "type"
+   },
+   {
+    "symbol": "b2_freq",
+    "param": 12,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "knob",
+    "standard": {
+     "widget": "knob"
+    },
+    "labelKey": null,
+    "label": "Band 2 Frequency",
+    "visible": null,
+    "mask": "0",
+    "unit": "Hz",
+    "meaning": "frequency"
+   },
+   {
+    "symbol": "b2_gain",
+    "param": 13,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "knob",
+    "standard": {
+     "widget": "knob"
+    },
+    "labelKey": null,
+    "label": "Band 2 Gain",
+    "visible": null,
+    "mask": "0",
+    "unit": "dB",
+    "meaning": "gain"
+   },
+   {
+    "symbol": "b2_q",
+    "param": 14,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "knob",
+    "standard": {
+     "widget": "knob"
+    },
+    "labelKey": null,
+    "label": "Band 2 Q",
+    "visible": null,
+    "mask": "0",
+    "unit": "none",
+    "meaning": "q"
+   },
+   {
+    "symbol": "b2_on",
+    "param": 15,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "switch",
+    "standard": {
+     "widget": "switch"
+    },
+    "labelKey": null,
+    "label": "Band 2 On",
+    "visible": null,
+    "mask": "0",
+    "unit": "none",
+    "meaning": "enabled"
+   },
+   {
+    "symbol": "b3_type",
+    "param": 16,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "auto",
+    "standard": {
+     "widget": "selector"
+    },
+    "labelKey": null,
+    "label": "Band 3 Type",
+    "visible": null,
+    "mask": "0",
+    "unit": "none",
+    "meaning": "type"
+   },
+   {
+    "symbol": "b3_freq",
+    "param": 17,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "knob",
+    "standard": {
+     "widget": "knob"
+    },
+    "labelKey": null,
+    "label": "Band 3 Frequency",
+    "visible": null,
+    "mask": "0",
+    "unit": "Hz",
+    "meaning": "frequency"
+   },
+   {
+    "symbol": "b3_gain",
+    "param": 18,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "knob",
+    "standard": {
+     "widget": "knob"
+    },
+    "labelKey": null,
+    "label": "Band 3 Gain",
+    "visible": null,
+    "mask": "0",
+    "unit": "dB",
+    "meaning": "gain"
+   },
+   {
+    "symbol": "b3_q",
+    "param": 19,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "knob",
+    "standard": {
+     "widget": "knob"
+    },
+    "labelKey": null,
+    "label": "Band 3 Q",
+    "visible": null,
+    "mask": "0",
+    "unit": "none",
+    "meaning": "q"
+   },
+   {
+    "symbol": "b3_on",
+    "param": 20,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "switch",
+    "standard": {
+     "widget": "switch"
+    },
+    "labelKey": null,
+    "label": "Band 3 On",
+    "visible": null,
+    "mask": "0",
+    "unit": "none",
+    "meaning": "enabled"
+   },
+   {
+    "symbol": "b4_type",
+    "param": 21,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "auto",
+    "standard": {
+     "widget": "selector"
+    },
+    "labelKey": null,
+    "label": "Band 4 Type",
+    "visible": null,
+    "mask": "0",
+    "unit": "none",
+    "meaning": "type"
+   },
+   {
+    "symbol": "b4_freq",
+    "param": 22,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "knob",
+    "standard": {
+     "widget": "knob"
+    },
+    "labelKey": null,
+    "label": "Band 4 Frequency",
+    "visible": null,
+    "mask": "0",
+    "unit": "Hz",
+    "meaning": "frequency"
+   },
+   {
+    "symbol": "b4_gain",
+    "param": 23,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "knob",
+    "standard": {
+     "widget": "knob"
+    },
+    "labelKey": null,
+    "label": "Band 4 Gain",
+    "visible": null,
+    "mask": "0",
+    "unit": "dB",
+    "meaning": "gain"
+   },
+   {
+    "symbol": "b4_q",
+    "param": 24,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "knob",
+    "standard": {
+     "widget": "knob"
+    },
+    "labelKey": null,
+    "label": "Band 4 Q",
+    "visible": null,
+    "mask": "0",
+    "unit": "none",
+    "meaning": "q"
+   },
+   {
+    "symbol": "b4_on",
+    "param": 25,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "switch",
+    "standard": {
+     "widget": "switch"
+    },
+    "labelKey": null,
+    "label": "Band 4 On",
+    "visible": null,
+    "mask": "0",
+    "unit": "none",
+    "meaning": "enabled"
+   },
+   {
+    "symbol": "b5_type",
+    "param": 26,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "auto",
+    "standard": {
+     "widget": "selector"
+    },
+    "labelKey": null,
+    "label": "Band 5 Type",
+    "visible": null,
+    "mask": "0",
+    "unit": "none",
+    "meaning": "type"
+   },
+   {
+    "symbol": "b5_freq",
+    "param": 27,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "knob",
+    "standard": {
+     "widget": "knob"
+    },
+    "labelKey": null,
+    "label": "Band 5 Frequency",
+    "visible": null,
+    "mask": "0",
+    "unit": "Hz",
+    "meaning": "frequency"
+   },
+   {
+    "symbol": "b5_gain",
+    "param": 28,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "knob",
+    "standard": {
+     "widget": "knob"
+    },
+    "labelKey": null,
+    "label": "Band 5 Gain",
+    "visible": null,
+    "mask": "0",
+    "unit": "dB",
+    "meaning": "gain"
+   },
+   {
+    "symbol": "b5_q",
+    "param": 29,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "knob",
+    "standard": {
+     "widget": "knob"
+    },
+    "labelKey": null,
+    "label": "Band 5 Q",
+    "visible": null,
+    "mask": "0",
+    "unit": "none",
+    "meaning": "q"
+   },
+   {
+    "symbol": "b5_on",
+    "param": 30,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "switch",
+    "standard": {
+     "widget": "switch"
+    },
+    "labelKey": null,
+    "label": "Band 5 On",
+    "visible": null,
+    "mask": "0",
+    "unit": "none",
+    "meaning": "enabled"
+   },
+   {
+    "symbol": "b6_type",
+    "param": 31,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "auto",
+    "standard": {
+     "widget": "selector"
+    },
+    "labelKey": null,
+    "label": "Band 6 Type",
+    "visible": null,
+    "mask": "0",
+    "unit": "none",
+    "meaning": "type"
+   },
+   {
+    "symbol": "b6_freq",
+    "param": 32,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "knob",
+    "standard": {
+     "widget": "knob"
+    },
+    "labelKey": null,
+    "label": "Band 6 Frequency",
+    "visible": null,
+    "mask": "0",
+    "unit": "Hz",
+    "meaning": "frequency"
+   },
+   {
+    "symbol": "b6_gain",
+    "param": 33,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "knob",
+    "standard": {
+     "widget": "knob"
+    },
+    "labelKey": null,
+    "label": "Band 6 Gain",
+    "visible": null,
+    "mask": "0",
+    "unit": "dB",
+    "meaning": "gain"
+   },
+   {
+    "symbol": "b6_q",
+    "param": 34,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "knob",
+    "standard": {
+     "widget": "knob"
+    },
+    "labelKey": null,
+    "label": "Band 6 Q",
+    "visible": null,
+    "mask": "0",
+    "unit": "none",
+    "meaning": "q"
+   },
+   {
+    "symbol": "b6_on",
+    "param": 35,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "switch",
+    "standard": {
+     "widget": "switch"
+    },
+    "labelKey": null,
+    "label": "Band 6 On",
+    "visible": null,
+    "mask": "0",
+    "unit": "none",
+    "meaning": "enabled"
+   },
+   {
+    "symbol": "b7_type",
+    "param": 36,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "auto",
+    "standard": {
+     "widget": "selector"
+    },
+    "labelKey": null,
+    "label": "Band 7 Type",
+    "visible": null,
+    "mask": "0",
+    "unit": "none",
+    "meaning": "type"
+   },
+   {
+    "symbol": "b7_freq",
+    "param": 37,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "knob",
+    "standard": {
+     "widget": "knob"
+    },
+    "labelKey": null,
+    "label": "Band 7 Frequency",
+    "visible": null,
+    "mask": "0",
+    "unit": "Hz",
+    "meaning": "frequency"
+   },
+   {
+    "symbol": "b7_gain",
+    "param": 38,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "knob",
+    "standard": {
+     "widget": "knob"
+    },
+    "labelKey": null,
+    "label": "Band 7 Gain",
+    "visible": null,
+    "mask": "0",
+    "unit": "dB",
+    "meaning": "gain"
+   },
+   {
+    "symbol": "b7_q",
+    "param": 39,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "knob",
+    "standard": {
+     "widget": "knob"
+    },
+    "labelKey": null,
+    "label": "Band 7 Q",
+    "visible": null,
+    "mask": "0",
+    "unit": "none",
+    "meaning": "q"
+   },
+   {
+    "symbol": "b7_on",
+    "param": 40,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "switch",
+    "standard": {
+     "widget": "switch"
+    },
+    "labelKey": null,
+    "label": "Band 7 On",
+    "visible": null,
+    "mask": "0",
+    "unit": "none",
+    "meaning": "enabled"
+   },
+   {
+    "symbol": "b8_type",
+    "param": 41,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "auto",
+    "standard": {
+     "widget": "selector"
+    },
+    "labelKey": null,
+    "label": "Band 8 Type",
+    "visible": null,
+    "mask": "0",
+    "unit": "none",
+    "meaning": "type"
+   },
+   {
+    "symbol": "b8_freq",
+    "param": 42,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "knob",
+    "standard": {
+     "widget": "knob"
+    },
+    "labelKey": null,
+    "label": "Band 8 Frequency",
+    "visible": null,
+    "mask": "0",
+    "unit": "Hz",
+    "meaning": "frequency"
+   },
+   {
+    "symbol": "b8_gain",
+    "param": 43,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "knob",
+    "standard": {
+     "widget": "knob"
+    },
+    "labelKey": null,
+    "label": "Band 8 Gain",
+    "visible": null,
+    "mask": "0",
+    "unit": "dB",
+    "meaning": "gain"
+   },
+   {
+    "symbol": "b8_q",
+    "param": 44,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "knob",
+    "standard": {
+     "widget": "knob"
+    },
+    "labelKey": null,
+    "label": "Band 8 Q",
+    "visible": null,
+    "mask": "0",
+    "unit": "none",
+    "meaning": "q"
+   },
+   {
+    "symbol": "b8_on",
+    "param": 45,
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "widget": "switch",
+    "standard": {
+     "widget": "switch"
+    },
+    "labelKey": null,
+    "label": "Band 8 On",
+    "visible": null,
+    "mask": "0",
+    "unit": "none",
+    "meaning": "enabled"
+   }
+  ],
+  "roles": [
+   {
+    "role": "hpf_freq",
+    "index": 0,
+    "symbol": "hpf_freq",
+    "param": 1,
+    "unit": "Hz"
+   },
+   {
+    "role": "lpf_freq",
+    "index": 0,
+    "symbol": "lpf_freq",
+    "param": 4,
+    "unit": "Hz"
+   },
+   {
+    "role": "band_type",
+    "index": 0,
+    "symbol": "b1_type",
+    "param": 6,
+    "unit": "none",
+    "shapes": [
+     "bell",
+     "lowshelf",
+     "highshelf",
+     "notch",
+     "-",
+     "-"
+    ]
+   },
+   {
+    "role": "band_freq",
+    "index": 0,
+    "symbol": "b1_freq",
+    "param": 7,
+    "unit": "Hz"
+   },
+   {
+    "role": "band_gain",
+    "index": 0,
+    "symbol": "b1_gain",
+    "param": 8,
+    "unit": "dB"
+   },
+   {
+    "role": "band_q",
+    "index": 0,
+    "symbol": "b1_q",
+    "param": 9,
+    "unit": "none"
+   },
+   {
+    "role": "band_type",
+    "index": 1,
+    "symbol": "b2_type",
+    "param": 11,
+    "unit": "none",
+    "shapes": [
+     "bell",
+     "lowshelf",
+     "highshelf",
+     "notch",
+     "-",
+     "-"
+    ]
+   },
+   {
+    "role": "band_freq",
+    "index": 1,
+    "symbol": "b2_freq",
+    "param": 12,
+    "unit": "Hz"
+   },
+   {
+    "role": "band_gain",
+    "index": 1,
+    "symbol": "b2_gain",
+    "param": 13,
+    "unit": "dB"
+   },
+   {
+    "role": "band_q",
+    "index": 1,
+    "symbol": "b2_q",
+    "param": 14,
+    "unit": "none"
+   },
+   {
+    "role": "band_type",
+    "index": 2,
+    "symbol": "b3_type",
+    "param": 16,
+    "unit": "none",
+    "shapes": [
+     "bell",
+     "lowshelf",
+     "highshelf",
+     "notch",
+     "-",
+     "-"
+    ]
+   },
+   {
+    "role": "band_freq",
+    "index": 2,
+    "symbol": "b3_freq",
+    "param": 17,
+    "unit": "Hz"
+   },
+   {
+    "role": "band_gain",
+    "index": 2,
+    "symbol": "b3_gain",
+    "param": 18,
+    "unit": "dB"
+   },
+   {
+    "role": "band_q",
+    "index": 2,
+    "symbol": "b3_q",
+    "param": 19,
+    "unit": "none"
+   },
+   {
+    "role": "band_type",
+    "index": 3,
+    "symbol": "b4_type",
+    "param": 21,
+    "unit": "none",
+    "shapes": [
+     "bell",
+     "lowshelf",
+     "highshelf",
+     "notch",
+     "-",
+     "-"
+    ]
+   },
+   {
+    "role": "band_freq",
+    "index": 3,
+    "symbol": "b4_freq",
+    "param": 22,
+    "unit": "Hz"
+   },
+   {
+    "role": "band_gain",
+    "index": 3,
+    "symbol": "b4_gain",
+    "param": 23,
+    "unit": "dB"
+   },
+   {
+    "role": "band_q",
+    "index": 3,
+    "symbol": "b4_q",
+    "param": 24,
+    "unit": "none"
+   },
+   {
+    "role": "band_type",
+    "index": 4,
+    "symbol": "b5_type",
+    "param": 26,
+    "unit": "none",
+    "shapes": [
+     "bell",
+     "lowshelf",
+     "highshelf",
+     "notch",
+     "-",
+     "-"
+    ]
+   },
+   {
+    "role": "band_freq",
+    "index": 4,
+    "symbol": "b5_freq",
+    "param": 27,
+    "unit": "Hz"
+   },
+   {
+    "role": "band_gain",
+    "index": 4,
+    "symbol": "b5_gain",
+    "param": 28,
+    "unit": "dB"
+   },
+   {
+    "role": "band_q",
+    "index": 4,
+    "symbol": "b5_q",
+    "param": 29,
+    "unit": "none"
+   },
+   {
+    "role": "band_type",
+    "index": 5,
+    "symbol": "b6_type",
+    "param": 31,
+    "unit": "none",
+    "shapes": [
+     "bell",
+     "lowshelf",
+     "highshelf",
+     "notch",
+     "-",
+     "-"
+    ]
+   },
+   {
+    "role": "band_freq",
+    "index": 5,
+    "symbol": "b6_freq",
+    "param": 32,
+    "unit": "Hz"
+   },
+   {
+    "role": "band_gain",
+    "index": 5,
+    "symbol": "b6_gain",
+    "param": 33,
+    "unit": "dB"
+   },
+   {
+    "role": "band_q",
+    "index": 5,
+    "symbol": "b6_q",
+    "param": 34,
+    "unit": "none"
+   },
+   {
+    "role": "band_type",
+    "index": 6,
+    "symbol": "b7_type",
+    "param": 36,
+    "unit": "none",
+    "shapes": [
+     "bell",
+     "lowshelf",
+     "highshelf",
+     "notch",
+     "-",
+     "-"
+    ]
+   },
+   {
+    "role": "band_freq",
+    "index": 6,
+    "symbol": "b7_freq",
+    "param": 37,
+    "unit": "Hz"
+   },
+   {
+    "role": "band_gain",
+    "index": 6,
+    "symbol": "b7_gain",
+    "param": 38,
+    "unit": "dB"
+   },
+   {
+    "role": "band_q",
+    "index": 6,
+    "symbol": "b7_q",
+    "param": 39,
+    "unit": "none"
+   },
+   {
+    "role": "band_type",
+    "index": 7,
+    "symbol": "b8_type",
+    "param": 41,
+    "unit": "none",
+    "shapes": [
+     "bell",
+     "lowshelf",
+     "highshelf",
+     "notch",
+     "-",
+     "-"
+    ]
+   },
+   {
+    "role": "band_freq",
+    "index": 7,
+    "symbol": "b8_freq",
+    "param": 42,
+    "unit": "Hz"
+   },
+   {
+    "role": "band_gain",
+    "index": 7,
+    "symbol": "b8_gain",
+    "param": 43,
+    "unit": "dB"
+   },
+   {
+    "role": "band_q",
+    "index": 7,
+    "symbol": "b8_q",
+    "param": 44,
+    "unit": "none"
+   },
+   {
+    "role": "band_on",
+    "index": 0,
+    "symbol": "b1_on",
+    "param": 10,
+    "unit": "none",
+    "inferred": true,
+    "token": "none"
+   },
+   {
+    "role": "band_on",
+    "index": 1,
+    "symbol": "b2_on",
+    "param": 15,
+    "unit": "none",
+    "inferred": true,
+    "token": "none"
+   },
+   {
+    "role": "band_on",
+    "index": 2,
+    "symbol": "b3_on",
+    "param": 20,
+    "unit": "none",
+    "inferred": true,
+    "token": "none"
+   },
+   {
+    "role": "band_on",
+    "index": 3,
+    "symbol": "b4_on",
+    "param": 25,
+    "unit": "none",
+    "inferred": true,
+    "token": "none"
+   },
+   {
+    "role": "band_on",
+    "index": 4,
+    "symbol": "b5_on",
+    "param": 30,
+    "unit": "none",
+    "inferred": true,
+    "token": "none"
+   },
+   {
+    "role": "band_on",
+    "index": 5,
+    "symbol": "b6_on",
+    "param": 35,
+    "unit": "none",
+    "inferred": true,
+    "token": "none"
+   },
+   {
+    "role": "band_on",
+    "index": 6,
+    "symbol": "b7_on",
+    "param": 40,
+    "unit": "none",
+    "inferred": true,
+    "token": "none"
+   },
+   {
+    "role": "band_on",
+    "index": 7,
+    "symbol": "b8_on",
+    "param": 45,
+    "unit": "none",
+    "inferred": true,
+    "token": "none"
+   }
+  ],
+  "unpublished": [],
+  "displays": [
+   {
+    "kind": "eq_response",
+    "axis": "log-frequency",
+    "section": 0,
+    "sectionKey": "bands.band_1",
+    "source": "family",
+    "meters": [
+     null,
+     null
+    ],
+    "curve": null,
+    "floor": null,
+    "labelKey": null,
+    "label": "Bands / Band 1",
+    "basis": "modelled"
+   }
+  ],
+  "defaults": [],
+  "ports": {
+   "inputs": [
+    {
+     "id": 0,
+     "name": "in",
+     "role": "main",
+     "channels": 2
+    }
+   ],
+   "outputs": [
+    {
+     "id": 0,
+     "name": "out",
+     "role": "main",
+     "channels": 2
+    }
+   ],
+   "sidechain": false,
+   "notes": false
+  },
+  "easy": [
+   "b1_gain",
+   "b2_gain",
+   "b4_gain",
+   "b5_gain",
+   "b7_gain",
+   "b8_gain"
+  ],
+  "meters": [],
+  "meterRefusals": [],
+  "words": {
+   "meters": {
+    "labelKey": "panel.label.meters",
+    "label": "Meters"
+   },
+   "more": {
+    "labelKey": "panel.label.more",
+    "label": "More"
+   },
+   "unheld": {
+    "labelKey": "panel.label.unheld",
+    "label": "unheld"
+   },
+   "gainReduction": {
+    "labelKey": "panel.label.gain.reduction",
+    "label": "Gain reduction"
+   }
+  }
+ },
+ "description": {
+  "family": "eq",
+  "fingerprint": "9b6d5217400d05f54ff36f860ea40c9b8e98c9a1ce45bdf87d0f445117d5ba7a",
+  "easy": [
+   "b1_gain",
+   "b2_gain",
+   "b4_gain",
+   "b5_gain",
+   "b7_gain",
+   "b8_gain"
+  ],
+  "params": [
+   {
+    "kind": "number",
+    "symbol": "hpf_on",
+    "name": "HPF On",
+    "unit": "none",
+    "scale": "stepped",
+    "step": 1,
+    "min": 0,
+    "max": 1,
+    "default": 0
+   },
+   {
+    "kind": "number",
+    "symbol": "hpf_freq",
+    "name": "HPF Frequency",
+    "unit": "Hz",
+    "scale": "stepped",
+    "step": 1,
+    "min": 20,
+    "max": 1000,
+    "default": 80
+   },
+   {
+    "kind": "number",
+    "symbol": "hpf_slope",
+    "name": "HPF Slope",
+    "unit": "none",
+    "scale": "stepped",
+    "step": 1,
+    "min": 12,
+    "max": 24,
+    "default": 12,
+    "enumLabels": [
+     "12 dB/oct",
+     "13",
+     "14",
+     "15",
+     "16",
+     "17",
+     "18",
+     "19",
+     "20",
+     "21",
+     "22",
+     "23",
+     "24 dB/oct"
+    ]
+   },
+   {
+    "kind": "number",
+    "symbol": "lpf_on",
+    "name": "LPF On",
+    "unit": "none",
+    "scale": "stepped",
+    "step": 1,
+    "min": 0,
+    "max": 1,
+    "default": 0
+   },
+   {
+    "kind": "number",
+    "symbol": "lpf_freq",
+    "name": "LPF Frequency",
+    "unit": "Hz",
+    "scale": "stepped",
+    "step": 1,
+    "min": 1000,
+    "max": 20000,
+    "default": 18000
+   },
+   {
+    "kind": "number",
+    "symbol": "lpf_slope",
+    "name": "LPF Slope",
+    "unit": "none",
+    "scale": "stepped",
+    "step": 1,
+    "min": 12,
+    "max": 24,
+    "default": 12,
+    "enumLabels": [
+     "12 dB/oct",
+     "13",
+     "14",
+     "15",
+     "16",
+     "17",
+     "18",
+     "19",
+     "20",
+     "21",
+     "22",
+     "23",
+     "24 dB/oct"
+    ]
+   },
+   {
+    "kind": "number",
+    "symbol": "b1_type",
+    "name": "Band 1 Type",
+    "unit": "none",
+    "scale": "stepped",
+    "step": 1,
+    "min": 0,
+    "max": 5,
+    "default": 1,
+    "enumLabels": [
+     "Bell",
+     "Low Shelf",
+     "High Shelf",
+     "Notch",
+     "All-pass 1st",
+     "All-pass 2nd"
+    ]
+   },
+   {
+    "kind": "number",
+    "symbol": "b1_freq",
+    "name": "Band 1 Frequency",
+    "unit": "Hz",
+    "scale": "stepped",
+    "step": 1,
+    "min": 20,
+    "max": 20000,
+    "default": 32
+   },
+   {
+    "kind": "number",
+    "symbol": "b1_gain",
+    "name": "Band 1 Gain",
+    "unit": "dB",
+    "scale": "linear",
+    "step": 0,
+    "min": -15,
+    "max": 15,
+    "default": 0
+   },
+   {
+    "kind": "number",
+    "symbol": "b1_q",
+    "name": "Band 1 Q",
+    "unit": "none",
+    "scale": "linear",
+    "step": 0,
+    "min": 0.3,
+    "max": 116,
+    "default": 1
+   },
+   {
+    "kind": "number",
+    "symbol": "b1_on",
+    "name": "Band 1 On",
+    "unit": "none",
+    "scale": "stepped",
+    "step": 1,
+    "min": 0,
+    "max": 1,
+    "default": 0
+   },
+   {
+    "kind": "number",
+    "symbol": "b2_type",
+    "name": "Band 2 Type",
+    "unit": "none",
+    "scale": "stepped",
+    "step": 1,
+    "min": 0,
+    "max": 5,
+    "default": 0,
+    "enumLabels": [
+     "Bell",
+     "Low Shelf",
+     "High Shelf",
+     "Notch",
+     "All-pass 1st",
+     "All-pass 2nd"
+    ]
+   },
+   {
+    "kind": "number",
+    "symbol": "b2_freq",
+    "name": "Band 2 Frequency",
+    "unit": "Hz",
+    "scale": "stepped",
+    "step": 1,
+    "min": 20,
+    "max": 20000,
+    "default": 80
+   },
+   {
+    "kind": "number",
+    "symbol": "b2_gain",
+    "name": "Band 2 Gain",
+    "unit": "dB",
+    "scale": "linear",
+    "step": 0,
+    "min": -15,
+    "max": 15,
+    "default": 0
+   },
+   {
+    "kind": "number",
+    "symbol": "b2_q",
+    "name": "Band 2 Q",
+    "unit": "none",
+    "scale": "linear",
+    "step": 0,
+    "min": 0.3,
+    "max": 116,
+    "default": 1
+   },
+   {
+    "kind": "number",
+    "symbol": "b2_on",
+    "name": "Band 2 On",
+    "unit": "none",
+    "scale": "stepped",
+    "step": 1,
+    "min": 0,
+    "max": 1,
+    "default": 0
+   },
+   {
+    "kind": "number",
+    "symbol": "b3_type",
+    "name": "Band 3 Type",
+    "unit": "none",
+    "scale": "stepped",
+    "step": 1,
+    "min": 0,
+    "max": 5,
+    "default": 0,
+    "enumLabels": [
+     "Bell",
+     "Low Shelf",
+     "High Shelf",
+     "Notch",
+     "All-pass 1st",
+     "All-pass 2nd"
+    ]
+   },
+   {
+    "kind": "number",
+    "symbol": "b3_freq",
+    "name": "Band 3 Frequency",
+    "unit": "Hz",
+    "scale": "stepped",
+    "step": 1,
+    "min": 20,
+    "max": 20000,
+    "default": 160
+   },
+   {
+    "kind": "number",
+    "symbol": "b3_gain",
+    "name": "Band 3 Gain",
+    "unit": "dB",
+    "scale": "linear",
+    "step": 0,
+    "min": -15,
+    "max": 15,
+    "default": 0
+   },
+   {
+    "kind": "number",
+    "symbol": "b3_q",
+    "name": "Band 3 Q",
+    "unit": "none",
+    "scale": "linear",
+    "step": 0,
+    "min": 0.3,
+    "max": 116,
+    "default": 1
+   },
+   {
+    "kind": "number",
+    "symbol": "b3_on",
+    "name": "Band 3 On",
+    "unit": "none",
+    "scale": "stepped",
+    "step": 1,
+    "min": 0,
+    "max": 1,
+    "default": 0
+   },
+   {
+    "kind": "number",
+    "symbol": "b4_type",
+    "name": "Band 4 Type",
+    "unit": "none",
+    "scale": "stepped",
+    "step": 1,
+    "min": 0,
+    "max": 5,
+    "default": 0,
+    "enumLabels": [
+     "Bell",
+     "Low Shelf",
+     "High Shelf",
+     "Notch",
+     "All-pass 1st",
+     "All-pass 2nd"
+    ]
+   },
+   {
+    "kind": "number",
+    "symbol": "b4_freq",
+    "name": "Band 4 Frequency",
+    "unit": "Hz",
+    "scale": "stepped",
+    "step": 1,
+    "min": 20,
+    "max": 20000,
+    "default": 400
+   },
+   {
+    "kind": "number",
+    "symbol": "b4_gain",
+    "name": "Band 4 Gain",
+    "unit": "dB",
+    "scale": "linear",
+    "step": 0,
+    "min": -15,
+    "max": 15,
+    "default": 0
+   },
+   {
+    "kind": "number",
+    "symbol": "b4_q",
+    "name": "Band 4 Q",
+    "unit": "none",
+    "scale": "linear",
+    "step": 0,
+    "min": 0.3,
+    "max": 116,
+    "default": 1
+   },
+   {
+    "kind": "number",
+    "symbol": "b4_on",
+    "name": "Band 4 On",
+    "unit": "none",
+    "scale": "stepped",
+    "step": 1,
+    "min": 0,
+    "max": 1,
+    "default": 0
+   },
+   {
+    "kind": "number",
+    "symbol": "b5_type",
+    "name": "Band 5 Type",
+    "unit": "none",
+    "scale": "stepped",
+    "step": 1,
+    "min": 0,
+    "max": 5,
+    "default": 0,
+    "enumLabels": [
+     "Bell",
+     "Low Shelf",
+     "High Shelf",
+     "Notch",
+     "All-pass 1st",
+     "All-pass 2nd"
+    ]
+   },
+   {
+    "kind": "number",
+    "symbol": "b5_freq",
+    "name": "Band 5 Frequency",
+    "unit": "Hz",
+    "scale": "stepped",
+    "step": 1,
+    "min": 20,
+    "max": 20000,
+    "default": 1000
+   },
+   {
+    "kind": "number",
+    "symbol": "b5_gain",
+    "name": "Band 5 Gain",
+    "unit": "dB",
+    "scale": "linear",
+    "step": 0,
+    "min": -15,
+    "max": 15,
+    "default": 0
+   },
+   {
+    "kind": "number",
+    "symbol": "b5_q",
+    "name": "Band 5 Q",
+    "unit": "none",
+    "scale": "linear",
+    "step": 0,
+    "min": 0.3,
+    "max": 116,
+    "default": 1
+   },
+   {
+    "kind": "number",
+    "symbol": "b5_on",
+    "name": "Band 5 On",
+    "unit": "none",
+    "scale": "stepped",
+    "step": 1,
+    "min": 0,
+    "max": 1,
+    "default": 0
+   },
+   {
+    "kind": "number",
+    "symbol": "b6_type",
+    "name": "Band 6 Type",
+    "unit": "none",
+    "scale": "stepped",
+    "step": 1,
+    "min": 0,
+    "max": 5,
+    "default": 0,
+    "enumLabels": [
+     "Bell",
+     "Low Shelf",
+     "High Shelf",
+     "Notch",
+     "All-pass 1st",
+     "All-pass 2nd"
+    ]
+   },
+   {
+    "kind": "number",
+    "symbol": "b6_freq",
+    "name": "Band 6 Frequency",
+    "unit": "Hz",
+    "scale": "stepped",
+    "step": 1,
+    "min": 20,
+    "max": 20000,
+    "default": 2500
+   },
+   {
+    "kind": "number",
+    "symbol": "b6_gain",
+    "name": "Band 6 Gain",
+    "unit": "dB",
+    "scale": "linear",
+    "step": 0,
+    "min": -15,
+    "max": 15,
+    "default": 0
+   },
+   {
+    "kind": "number",
+    "symbol": "b6_q",
+    "name": "Band 6 Q",
+    "unit": "none",
+    "scale": "linear",
+    "step": 0,
+    "min": 0.3,
+    "max": 116,
+    "default": 1
+   },
+   {
+    "kind": "number",
+    "symbol": "b6_on",
+    "name": "Band 6 On",
+    "unit": "none",
+    "scale": "stepped",
+    "step": 1,
+    "min": 0,
+    "max": 1,
+    "default": 0
+   },
+   {
+    "kind": "number",
+    "symbol": "b7_type",
+    "name": "Band 7 Type",
+    "unit": "none",
+    "scale": "stepped",
+    "step": 1,
+    "min": 0,
+    "max": 5,
+    "default": 0,
+    "enumLabels": [
+     "Bell",
+     "Low Shelf",
+     "High Shelf",
+     "Notch",
+     "All-pass 1st",
+     "All-pass 2nd"
+    ]
+   },
+   {
+    "kind": "number",
+    "symbol": "b7_freq",
+    "name": "Band 7 Frequency",
+    "unit": "Hz",
+    "scale": "stepped",
+    "step": 1,
+    "min": 20,
+    "max": 20000,
+    "default": 5000
+   },
+   {
+    "kind": "number",
+    "symbol": "b7_gain",
+    "name": "Band 7 Gain",
+    "unit": "dB",
+    "scale": "linear",
+    "step": 0,
+    "min": -15,
+    "max": 15,
+    "default": 0
+   },
+   {
+    "kind": "number",
+    "symbol": "b7_q",
+    "name": "Band 7 Q",
+    "unit": "none",
+    "scale": "linear",
+    "step": 0,
+    "min": 0.3,
+    "max": 116,
+    "default": 1
+   },
+   {
+    "kind": "number",
+    "symbol": "b7_on",
+    "name": "Band 7 On",
+    "unit": "none",
+    "scale": "stepped",
+    "step": 1,
+    "min": 0,
+    "max": 1,
+    "default": 0
+   },
+   {
+    "kind": "number",
+    "symbol": "b8_type",
+    "name": "Band 8 Type",
+    "unit": "none",
+    "scale": "stepped",
+    "step": 1,
+    "min": 0,
+    "max": 5,
+    "default": 2,
+    "enumLabels": [
+     "Bell",
+     "Low Shelf",
+     "High Shelf",
+     "Notch",
+     "All-pass 1st",
+     "All-pass 2nd"
+    ]
+   },
+   {
+    "kind": "number",
+    "symbol": "b8_freq",
+    "name": "Band 8 Frequency",
+    "unit": "Hz",
+    "scale": "stepped",
+    "step": 1,
+    "min": 20,
+    "max": 20000,
+    "default": 12500
+   },
+   {
+    "kind": "number",
+    "symbol": "b8_gain",
+    "name": "Band 8 Gain",
+    "unit": "dB",
+    "scale": "linear",
+    "step": 0,
+    "min": -15,
+    "max": 15,
+    "default": 0
+   },
+   {
+    "kind": "number",
+    "symbol": "b8_q",
+    "name": "Band 8 Q",
+    "unit": "none",
+    "scale": "linear",
+    "step": 0,
+    "min": 0.3,
+    "max": 116,
+    "default": 1
+   },
+   {
+    "kind": "number",
+    "symbol": "b8_on",
+    "name": "Band 8 On",
+    "unit": "none",
+    "scale": "stepped",
+    "step": 1,
+    "min": 0,
+    "max": 1,
+    "default": 0
+   }
+  ],
+  "sections": [
+   {
+    "key": "bands.band_1",
+    "labelKey": "",
+    "label": "Bands",
+    "matrix": {
+     "orientation": "columns",
+     "title": "Bands",
+     "heads": [
+      {
+       "label": "HPF",
+       "on": {
+        "symbol": "hpf_on",
+        "sense": "on"
+       },
+       "edge": "hpf"
+      },
+      {
+       "label": "Band 1",
+       "on": {
+        "symbol": "b1_on",
+        "sense": "on"
+       },
+       "edge": null
+      },
+      {
+       "label": "Band 2",
+       "on": {
+        "symbol": "b2_on",
+        "sense": "on"
+       },
+       "edge": null
+      },
+      {
+       "label": "Band 3",
+       "on": {
+        "symbol": "b3_on",
+        "sense": "on"
+       },
+       "edge": null
+      },
+      {
+       "label": "Band 4",
+       "on": {
+        "symbol": "b4_on",
+        "sense": "on"
+       },
+       "edge": null
+      },
+      {
+       "label": "Band 5",
+       "on": {
+        "symbol": "b5_on",
+        "sense": "on"
+       },
+       "edge": null
+      },
+      {
+       "label": "Band 6",
+       "on": {
+        "symbol": "b6_on",
+        "sense": "on"
+       },
+       "edge": null
+      },
+      {
+       "label": "Band 7",
+       "on": {
+        "symbol": "b7_on",
+        "sense": "on"
+       },
+       "edge": null
+      },
+      {
+       "label": "Band 8",
+       "on": {
+        "symbol": "b8_on",
+        "sense": "on"
+       },
+       "edge": null
+      },
+      {
+       "label": "LPF",
+       "on": {
+        "symbol": "lpf_on",
+        "sense": "on"
+       },
+       "edge": "lpf"
+      }
+     ],
+     "rows": [
+      {
+       "label": "On",
+       "head": true
+      },
+      {
+       "label": "Frequency"
+      },
+      {
+       "label": "Gain",
+       "labels": [
+        "Slope",
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        "Slope"
+       ]
+      },
+      {
+       "label": "Q"
+      },
+      {
+       "label": "Type"
+      }
+     ],
+     "cells": [
+      [
+       "hpf_on",
+       "b1_on",
+       "b2_on",
+       "b3_on",
+       "b4_on",
+       "b5_on",
+       "b6_on",
+       "b7_on",
+       "b8_on",
+       "lpf_on"
+      ],
+      [
+       "hpf_freq",
+       "b1_freq",
+       "b2_freq",
+       "b3_freq",
+       "b4_freq",
+       "b5_freq",
+       "b6_freq",
+       "b7_freq",
+       "b8_freq",
+       "lpf_freq"
+      ],
+      [
+       "hpf_slope",
+       "b1_gain",
+       "b2_gain",
+       "b3_gain",
+       "b4_gain",
+       "b5_gain",
+       "b6_gain",
+       "b7_gain",
+       "b8_gain",
+       "lpf_slope"
+      ],
+      [
+       null,
+       "b1_q",
+       "b2_q",
+       "b3_q",
+       "b4_q",
+       "b5_q",
+       "b6_q",
+       "b7_q",
+       "b8_q",
+       null
+      ],
+      [
+       null,
+       "b1_type",
+       "b2_type",
+       "b3_type",
+       "b4_type",
+       "b5_type",
+       "b6_type",
+       "b7_type",
+       "b8_type",
+       null
+      ]
+     ]
+    }
+   }
+  ],
+  "controls": [
+   {
+    "symbol": "hpf_on",
+    "section": "bands.band_1",
+    "widget": "switch",
+    "labelKey": "",
+    "label": "HPF On",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "hpf_freq",
+    "section": "bands.band_1",
+    "widget": "knob",
+    "labelKey": "",
+    "label": "HPF Frequency",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "hpf_slope",
+    "section": "bands.band_1",
+    "widget": "auto",
+    "labelKey": "",
+    "label": "HPF Slope",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "lpf_on",
+    "section": "bands.band_1",
+    "widget": "switch",
+    "labelKey": "",
+    "label": "LPF On",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "lpf_freq",
+    "section": "bands.band_1",
+    "widget": "knob",
+    "labelKey": "",
+    "label": "LPF Frequency",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "lpf_slope",
+    "section": "bands.band_1",
+    "widget": "auto",
+    "labelKey": "",
+    "label": "LPF Slope",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "b1_type",
+    "section": "bands.band_1",
+    "widget": "auto",
+    "labelKey": "",
+    "label": "Band 1 Type",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "b1_freq",
+    "section": "bands.band_1",
+    "widget": "knob",
+    "labelKey": "",
+    "label": "Band 1 Frequency",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "b1_gain",
+    "section": "bands.band_1",
+    "widget": "knob",
+    "labelKey": "",
+    "label": "Band 1 Gain",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "b1_q",
+    "section": "bands.band_1",
+    "widget": "knob",
+    "labelKey": "",
+    "label": "Band 1 Q",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "b1_on",
+    "section": "bands.band_1",
+    "widget": "switch",
+    "labelKey": "",
+    "label": "Band 1 On",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "b2_type",
+    "section": "bands.band_1",
+    "widget": "auto",
+    "labelKey": "",
+    "label": "Band 2 Type",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "b2_freq",
+    "section": "bands.band_1",
+    "widget": "knob",
+    "labelKey": "",
+    "label": "Band 2 Frequency",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "b2_gain",
+    "section": "bands.band_1",
+    "widget": "knob",
+    "labelKey": "",
+    "label": "Band 2 Gain",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "b2_q",
+    "section": "bands.band_1",
+    "widget": "knob",
+    "labelKey": "",
+    "label": "Band 2 Q",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "b2_on",
+    "section": "bands.band_1",
+    "widget": "switch",
+    "labelKey": "",
+    "label": "Band 2 On",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "b3_type",
+    "section": "bands.band_1",
+    "widget": "auto",
+    "labelKey": "",
+    "label": "Band 3 Type",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "b3_freq",
+    "section": "bands.band_1",
+    "widget": "knob",
+    "labelKey": "",
+    "label": "Band 3 Frequency",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "b3_gain",
+    "section": "bands.band_1",
+    "widget": "knob",
+    "labelKey": "",
+    "label": "Band 3 Gain",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "b3_q",
+    "section": "bands.band_1",
+    "widget": "knob",
+    "labelKey": "",
+    "label": "Band 3 Q",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "b3_on",
+    "section": "bands.band_1",
+    "widget": "switch",
+    "labelKey": "",
+    "label": "Band 3 On",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "b4_type",
+    "section": "bands.band_1",
+    "widget": "auto",
+    "labelKey": "",
+    "label": "Band 4 Type",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "b4_freq",
+    "section": "bands.band_1",
+    "widget": "knob",
+    "labelKey": "",
+    "label": "Band 4 Frequency",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "b4_gain",
+    "section": "bands.band_1",
+    "widget": "knob",
+    "labelKey": "",
+    "label": "Band 4 Gain",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "b4_q",
+    "section": "bands.band_1",
+    "widget": "knob",
+    "labelKey": "",
+    "label": "Band 4 Q",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "b4_on",
+    "section": "bands.band_1",
+    "widget": "switch",
+    "labelKey": "",
+    "label": "Band 4 On",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "b5_type",
+    "section": "bands.band_1",
+    "widget": "auto",
+    "labelKey": "",
+    "label": "Band 5 Type",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "b5_freq",
+    "section": "bands.band_1",
+    "widget": "knob",
+    "labelKey": "",
+    "label": "Band 5 Frequency",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "b5_gain",
+    "section": "bands.band_1",
+    "widget": "knob",
+    "labelKey": "",
+    "label": "Band 5 Gain",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "b5_q",
+    "section": "bands.band_1",
+    "widget": "knob",
+    "labelKey": "",
+    "label": "Band 5 Q",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "b5_on",
+    "section": "bands.band_1",
+    "widget": "switch",
+    "labelKey": "",
+    "label": "Band 5 On",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "b6_type",
+    "section": "bands.band_1",
+    "widget": "auto",
+    "labelKey": "",
+    "label": "Band 6 Type",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "b6_freq",
+    "section": "bands.band_1",
+    "widget": "knob",
+    "labelKey": "",
+    "label": "Band 6 Frequency",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "b6_gain",
+    "section": "bands.band_1",
+    "widget": "knob",
+    "labelKey": "",
+    "label": "Band 6 Gain",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "b6_q",
+    "section": "bands.band_1",
+    "widget": "knob",
+    "labelKey": "",
+    "label": "Band 6 Q",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "b6_on",
+    "section": "bands.band_1",
+    "widget": "switch",
+    "labelKey": "",
+    "label": "Band 6 On",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "b7_type",
+    "section": "bands.band_1",
+    "widget": "auto",
+    "labelKey": "",
+    "label": "Band 7 Type",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "b7_freq",
+    "section": "bands.band_1",
+    "widget": "knob",
+    "labelKey": "",
+    "label": "Band 7 Frequency",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "b7_gain",
+    "section": "bands.band_1",
+    "widget": "knob",
+    "labelKey": "",
+    "label": "Band 7 Gain",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "b7_q",
+    "section": "bands.band_1",
+    "widget": "knob",
+    "labelKey": "",
+    "label": "Band 7 Q",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "b7_on",
+    "section": "bands.band_1",
+    "widget": "switch",
+    "labelKey": "",
+    "label": "Band 7 On",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "b8_type",
+    "section": "bands.band_1",
+    "widget": "auto",
+    "labelKey": "",
+    "label": "Band 8 Type",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "b8_freq",
+    "section": "bands.band_1",
+    "widget": "knob",
+    "labelKey": "",
+    "label": "Band 8 Frequency",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "b8_gain",
+    "section": "bands.band_1",
+    "widget": "knob",
+    "labelKey": "",
+    "label": "Band 8 Gain",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "b8_q",
+    "section": "bands.band_1",
+    "widget": "knob",
+    "labelKey": "",
+    "label": "Band 8 Q",
+    "visibleWhen": null
+   },
+   {
+    "symbol": "b8_on",
+    "section": "bands.band_1",
+    "widget": "switch",
+    "labelKey": "",
+    "label": "Band 8 On",
+    "visibleWhen": null
+   }
+  ],
+  "meters": [],
+  "roles": [
+   {
+    "role": "hpf_freq",
+    "index": 0,
+    "symbol": "hpf_freq",
+    "unit": "Hz"
+   },
+   {
+    "role": "lpf_freq",
+    "index": 0,
+    "symbol": "lpf_freq",
+    "unit": "Hz"
+   },
+   {
+    "role": "band_type",
+    "index": 0,
+    "symbol": "b1_type",
+    "unit": "none",
+    "shapes": [
+     "bell",
+     "lowshelf",
+     "highshelf",
+     "notch",
+     "-",
+     "-"
+    ]
+   },
+   {
+    "role": "band_freq",
+    "index": 0,
+    "symbol": "b1_freq",
+    "unit": "Hz"
+   },
+   {
+    "role": "band_gain",
+    "index": 0,
+    "symbol": "b1_gain",
+    "unit": "dB"
+   },
+   {
+    "role": "band_q",
+    "index": 0,
+    "symbol": "b1_q",
+    "unit": "none"
+   },
+   {
+    "role": "band_type",
+    "index": 1,
+    "symbol": "b2_type",
+    "unit": "none",
+    "shapes": [
+     "bell",
+     "lowshelf",
+     "highshelf",
+     "notch",
+     "-",
+     "-"
+    ]
+   },
+   {
+    "role": "band_freq",
+    "index": 1,
+    "symbol": "b2_freq",
+    "unit": "Hz"
+   },
+   {
+    "role": "band_gain",
+    "index": 1,
+    "symbol": "b2_gain",
+    "unit": "dB"
+   },
+   {
+    "role": "band_q",
+    "index": 1,
+    "symbol": "b2_q",
+    "unit": "none"
+   },
+   {
+    "role": "band_type",
+    "index": 2,
+    "symbol": "b3_type",
+    "unit": "none",
+    "shapes": [
+     "bell",
+     "lowshelf",
+     "highshelf",
+     "notch",
+     "-",
+     "-"
+    ]
+   },
+   {
+    "role": "band_freq",
+    "index": 2,
+    "symbol": "b3_freq",
+    "unit": "Hz"
+   },
+   {
+    "role": "band_gain",
+    "index": 2,
+    "symbol": "b3_gain",
+    "unit": "dB"
+   },
+   {
+    "role": "band_q",
+    "index": 2,
+    "symbol": "b3_q",
+    "unit": "none"
+   },
+   {
+    "role": "band_type",
+    "index": 3,
+    "symbol": "b4_type",
+    "unit": "none",
+    "shapes": [
+     "bell",
+     "lowshelf",
+     "highshelf",
+     "notch",
+     "-",
+     "-"
+    ]
+   },
+   {
+    "role": "band_freq",
+    "index": 3,
+    "symbol": "b4_freq",
+    "unit": "Hz"
+   },
+   {
+    "role": "band_gain",
+    "index": 3,
+    "symbol": "b4_gain",
+    "unit": "dB"
+   },
+   {
+    "role": "band_q",
+    "index": 3,
+    "symbol": "b4_q",
+    "unit": "none"
+   },
+   {
+    "role": "band_type",
+    "index": 4,
+    "symbol": "b5_type",
+    "unit": "none",
+    "shapes": [
+     "bell",
+     "lowshelf",
+     "highshelf",
+     "notch",
+     "-",
+     "-"
+    ]
+   },
+   {
+    "role": "band_freq",
+    "index": 4,
+    "symbol": "b5_freq",
+    "unit": "Hz"
+   },
+   {
+    "role": "band_gain",
+    "index": 4,
+    "symbol": "b5_gain",
+    "unit": "dB"
+   },
+   {
+    "role": "band_q",
+    "index": 4,
+    "symbol": "b5_q",
+    "unit": "none"
+   },
+   {
+    "role": "band_type",
+    "index": 5,
+    "symbol": "b6_type",
+    "unit": "none",
+    "shapes": [
+     "bell",
+     "lowshelf",
+     "highshelf",
+     "notch",
+     "-",
+     "-"
+    ]
+   },
+   {
+    "role": "band_freq",
+    "index": 5,
+    "symbol": "b6_freq",
+    "unit": "Hz"
+   },
+   {
+    "role": "band_gain",
+    "index": 5,
+    "symbol": "b6_gain",
+    "unit": "dB"
+   },
+   {
+    "role": "band_q",
+    "index": 5,
+    "symbol": "b6_q",
+    "unit": "none"
+   },
+   {
+    "role": "band_type",
+    "index": 6,
+    "symbol": "b7_type",
+    "unit": "none",
+    "shapes": [
+     "bell",
+     "lowshelf",
+     "highshelf",
+     "notch",
+     "-",
+     "-"
+    ]
+   },
+   {
+    "role": "band_freq",
+    "index": 6,
+    "symbol": "b7_freq",
+    "unit": "Hz"
+   },
+   {
+    "role": "band_gain",
+    "index": 6,
+    "symbol": "b7_gain",
+    "unit": "dB"
+   },
+   {
+    "role": "band_q",
+    "index": 6,
+    "symbol": "b7_q",
+    "unit": "none"
+   },
+   {
+    "role": "band_type",
+    "index": 7,
+    "symbol": "b8_type",
+    "unit": "none",
+    "shapes": [
+     "bell",
+     "lowshelf",
+     "highshelf",
+     "notch",
+     "-",
+     "-"
+    ]
+   },
+   {
+    "role": "band_freq",
+    "index": 7,
+    "symbol": "b8_freq",
+    "unit": "Hz"
+   },
+   {
+    "role": "band_gain",
+    "index": 7,
+    "symbol": "b8_gain",
+    "unit": "dB"
+   },
+   {
+    "role": "band_q",
+    "index": 7,
+    "symbol": "b8_q",
+    "unit": "none"
+   },
+   {
+    "role": "band_on",
+    "index": 0,
+    "symbol": "b1_on",
+    "unit": "none",
+    "inferred": true
+   },
+   {
+    "role": "band_on",
+    "index": 1,
+    "symbol": "b2_on",
+    "unit": "none",
+    "inferred": true
+   },
+   {
+    "role": "band_on",
+    "index": 2,
+    "symbol": "b3_on",
+    "unit": "none",
+    "inferred": true
+   },
+   {
+    "role": "band_on",
+    "index": 3,
+    "symbol": "b4_on",
+    "unit": "none",
+    "inferred": true
+   },
+   {
+    "role": "band_on",
+    "index": 4,
+    "symbol": "b5_on",
+    "unit": "none",
+    "inferred": true
+   },
+   {
+    "role": "band_on",
+    "index": 5,
+    "symbol": "b6_on",
+    "unit": "none",
+    "inferred": true
+   },
+   {
+    "role": "band_on",
+    "index": 6,
+    "symbol": "b7_on",
+    "unit": "none",
+    "inferred": true
+   },
+   {
+    "role": "band_on",
+    "index": 7,
+    "symbol": "b8_on",
+    "unit": "none",
+    "inferred": true
+   }
+  ],
+  "displays": [
+   {
+    "kind": "eq_response",
+    "axis": "log-frequency",
+    "section": "bands.band_1",
+    "source": "family",
+    "meterIds": [
+     null,
+     null
+    ],
+    "curveIndex": null,
+    "floor": null,
+    "labelKey": "",
+    "label": "Bands / Band 1",
+    "basis": "modelled"
+   }
+  ],
+  "words": {
+   "meters": {
+    "labelKey": "panel.label.meters",
+    "label": "Meters"
+   },
+   "more": {
+    "labelKey": "panel.label.more",
+    "label": "More"
+   },
+   "unheld": {
+    "labelKey": "panel.label.unheld",
+    "label": "unheld"
+   },
+   "gainReduction": {
+    "labelKey": "panel.label.gain.reduction",
+    "label": "Gain reduction"
+   }
+  },
+  "pages": [
+   {
+    "section": null,
+    "sectionName": "Easy",
+    "pageName": "Easy",
+    "ids": [
+     8,
+     13,
+     23,
+     28,
+     38,
+     43,
+     null,
+     null
+    ]
+   },
+   {
+    "section": 0,
+    "sectionName": "Bands",
+    "pageName": "Bands: HPF",
+    "ids": [
+     0,
+     1,
+     2,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "section": 0,
+    "sectionName": "Bands",
+    "pageName": "Bands: Band 1",
+    "ids": [
+     10,
+     7,
+     null,
+     9,
+     6,
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "section": 0,
+    "sectionName": "Bands",
+    "pageName": "Bands: Band 2",
+    "ids": [
+     15,
+     12,
+     null,
+     14,
+     11,
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "section": 0,
+    "sectionName": "Bands",
+    "pageName": "Bands: Band 3",
+    "ids": [
+     20,
+     17,
+     18,
+     19,
+     16,
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "section": 0,
+    "sectionName": "Bands",
+    "pageName": "Bands: Band 4",
+    "ids": [
+     25,
+     22,
+     null,
+     24,
+     21,
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "section": 0,
+    "sectionName": "Bands",
+    "pageName": "Bands: Band 5",
+    "ids": [
+     30,
+     27,
+     null,
+     29,
+     26,
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "section": 0,
+    "sectionName": "Bands",
+    "pageName": "Bands: Band 6",
+    "ids": [
+     35,
+     32,
+     33,
+     34,
+     31,
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "section": 0,
+    "sectionName": "Bands",
+    "pageName": "Bands: Band 7",
+    "ids": [
+     40,
+     37,
+     null,
+     39,
+     36,
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "section": 0,
+    "sectionName": "Bands",
+    "pageName": "Bands: Band 8",
+    "ids": [
+     45,
+     42,
+     null,
+     44,
+     41,
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "section": 0,
+    "sectionName": "Bands",
+    "pageName": "Bands: LPF",
+    "ids": [
+     3,
+     4,
+     5,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   }
+  ]
+ }
+}

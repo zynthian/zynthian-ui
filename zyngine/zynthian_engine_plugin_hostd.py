@@ -1151,8 +1151,83 @@ def plan_refused(chain_id, members, e):
 
 SURFACE_WIDTH = 4  # the controls a Zynthian screen shows, one per encoder: the one declaration of the page width here
 
-layout_cache = {}  # (descriptor path, mtime, width, remote) => (pages, the description's controls by symbol)
-description_cache = {}  # (descriptor path, mtime) => the description panel_layout read
+layout_cache = {}  # (descriptor path, mtime, width, remote, panel) => (pages, the description's controls by symbol)
+description_cache = {}  # (descriptor path, mtime, panel) => the description panel_layout read
+own_panels = {}  # (panel document path, mtime) => the file holding its panel alone, None when it holds none
+own_panel_dir = None
+
+
+def own_panel(path):
+    """The plugin's own panel for omx-panel's --panel, from the document plugin-hostd filed (panel_get): that document
+    is {"plugin", "panel"}, and --panel reads the panel itself, so it is written alone to a file of ours. None when
+    there is no document or it holds no panel (a plugin that declares none answers "panel": null)."""
+    global own_panel_dir
+    if not path:
+        return None
+    try:
+        key = (path, os.stat(path).st_mtime)
+    except OSError:
+        return None
+    if key not in own_panels:
+        own_panels[key] = None
+        try:
+            with open(path) as f:
+                declared = json.load(f).get("panel")
+            if isinstance(declared, dict):
+                if own_panel_dir is None:
+                    own_panel_dir = tempfile.mkdtemp(prefix="zynthian-omx-panels-")
+                name = os.path.join(own_panel_dir, f"{len(own_panels)}-{os.path.basename(path)}")
+                with open(name, "w") as f:
+                    json.dump(declared, f)
+                own_panels[key] = name
+        except (OSError, ValueError, AttributeError) as e:
+            log_once(("own panel", path), "the panel plugin-hostd filed in %s cannot be read (%s): the descriptor "
+                     "alone is described", path, e)
+    return own_panels[key]
+
+
+def panel_meters(layout, panel):
+    """`layout` with the meters the plugin's own panel declares, when plugin-hostd's panel reply carries them
+    (clap.meters/1): the layout's meters are the panel's, in its order, each with describe's facts of the meter of
+    that symbol, and each display's meter ids are the panel's display of that kind's, indices into those meters (the
+    gain-reduction bar reads its meter 0); a kind the panel gives as a code is read as its word first. An id beyond them is said once and drawn as none. A panel that carries no meters leaves
+    describe's meters and their ids as they are."""
+    try:
+        with open(panel) as f:
+            declared = json.load(f)
+    except (TypeError, OSError, ValueError):
+        return layout
+    meters = declared.get("meters") if isinstance(declared, dict) else None
+    if not isinstance(meters, list) or not meters:
+        return layout
+    facts = {m.get("symbol"): m for m in layout.get("meters") or []}
+    drawn = []
+    for m in meters:
+        symbol = str(m.get("symbol") or m.get("id"))
+        drawn.append({**m, **facts.get(symbol, {}), "symbol": symbol})
+    own = {}  # the panel's displays by kind word: omx-clap-scan prints the kind's code (panel_data.panel_word)
+    for d in declared.get("displays") or []:
+        own.setdefault(panel_data.panel_word("PANEL_DISPLAY_KINDS", d.get("kind")), []).append(d)
+    displays = []
+    for d in layout.get("displays") or []:
+        mine = own.get(d.get("kind")) or []
+        ids = mine.pop(0).get("meterIds") if mine else None
+        if isinstance(ids, list):
+            kept = []
+            for k in ids:
+                if k is not None and not (isinstance(k, int) and 0 <= k < len(drawn)):
+                    log_once(("meter id", panel, d.get("kind"), k), "the %s display of %s names meter %s, beyond the %d "
+                             "meters its panel declares: drawn without it", d.get("kind"), panel, k, len(drawn))
+                    k = None
+                kept.append(k)
+            d = dict(d, meters=kept)
+        displays.append(d)
+    return dict(layout, meters=drawn, displays=displays)
+
+
+def panel_args(panel):
+    """describe's arguments for the plugin's own panel file (own_panel), none without one."""
+    return ["--panel", panel] if panel else []
 
 
 def symbol_of(param):
@@ -1160,20 +1235,51 @@ def symbol_of(param):
     return param if isinstance(param, str) else f"p{param}"
 
 
-def panel_layout(path, width=None, remote=None):
+def declared_family(panel):
+    """The family the plugin's own panel (own_panel's file) declares, None when it declares none."""
+    try:
+        with open(panel) as f:
+            return json.load(f).get("family")
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def panel_refused(path, panel, why):
+    log_once(("own panel refused", path, panel), "omx-panel does not take the plugin's own panel %s for %s (%s): it "
+             "is described from its descriptor alone", panel, path, why)
+
+
+def panel_layout(path, width=None, remote=None, panel=None):
+    """panel_layout_with, given the plugin's own panel; when describe does not take that panel (it keeps none of the
+    family the panel declares, or refuses to lay it out), the plugin keeps what its descriptor alone gives, said once."""
+    if panel:
+        cut = panel_layout_with(path, width, remote, panel)
+        if cut is None:
+            panel_refused(path, panel, "describe refused it")
+        else:
+            described = description_cache.get((path, os.stat(path).st_mtime, panel)) or {}
+            family = declared_family(panel)
+            if not family or described.get("family") == family:
+                return cut
+            panel_refused(path, panel, f"family {described.get('family')}, not its {family}")
+    return panel_layout_with(path, width, remote, None)
+
+
+def panel_layout_with(path, width=None, remote=None, panel=None):
     """omx-panel's cut of the plugin's descriptor into pages of `width` slots (the Zynthian screen's, unless a surface
     names its own): `describe --pages --per-page <width>`, the skin applied, the Easy controls first, the groups kept
     whole, a hidden control's slot left blank (None). The host's remote-controls pages, when it has them, are handed
-    over as `--remote`. Returns (pages, {symbol: the description's control}), or None with the reason logged."""
+    over as `--remote`, the plugin's own panel (own_panel) as `--panel`. Returns (pages, {symbol: the description's
+    control}), or None with the reason logged."""
     width = width or SURFACE_WIDTH
     try:
-        key = (path, os.stat(path).st_mtime, width, json.dumps(remote))
+        key = (path, os.stat(path).st_mtime, width, json.dumps(remote), panel)
     except OSError:
         return None
     if key in layout_cache:
         return layout_cache[key]
-    panel = shutil.which("omx-panel")
-    if not panel:
+    omx_panel = shutil.which("omx-panel")
+    if not omx_panel:
         log_once("omx-panel", "omx-panel is not installed: plugin-hostd has no controller pages")
         return None
     remote_file = None
@@ -1186,15 +1292,17 @@ def panel_layout(path, width=None, remote=None):
             extra = ["--remote", remote_file]
 
         def run(*args):
-            cmd = [panel, "describe", "--descriptor", path, *args]
+            cmd = [omx_panel, "describe", "--descriptor", path, *panel_args(panel), *args]
             return json.loads(subprocess.run(cmd, capture_output=True, text=True, check=True, timeout=30).stdout)
 
         pages = run("--pages", "--per-page", str(width), *extra)
         description = run()["description"]
         controls = description.get("controls", [])
-        description_cache[(path, key[1])] = description
+        description_cache[(path, key[1], panel)] = description
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as e:
-        log_once(("omx-panel", path), "omx-panel describe of %s failed (%s): plugin-hostd has no controller pages", path, e)
+        if not panel:  # with the plugin's own panel, panel_layout says it and describes again without
+            log_once(("omx-panel", path), "omx-panel describe of %s failed (%s): plugin-hostd has no controller pages",
+                     path, e)
         return None
     finally:
         if remote_file:
@@ -1203,35 +1311,55 @@ def panel_layout(path, width=None, remote=None):
     return layout_cache[key]
 
 
-drawn_cache = {}  # (descriptor path, mtime) => (the layout the panel draws, the description), or None
+drawn_cache = {}  # (descriptor path, mtime, panel) => (the layout the panel draws, the description), or None
 
 
-def panel_drawn(path):
-    """What the panel's own screen draws: (layout, description), the layout from
+def panel_drawn(path, panel=None):
+    """panel_drawn_with, given the plugin's own panel; when describe does not take that panel (it keeps none of the
+    family the panel declares, or refuses to lay it out), the drawn view is the descriptor's alone, said once."""
+    if panel:
+        drawn = panel_drawn_with(path, panel)
+        if drawn is None:
+            panel_refused(path, panel, "describe refused it")
+        else:
+            family = declared_family(panel)
+            if not family or drawn[1].get("family") == family:
+                return drawn
+            panel_refused(path, panel, f"family {drawn[1].get('family')}, not its {family}")
+    return panel_drawn_with(path, None)
+
+
+def panel_drawn_with(path, panel=None):
+    """What the panel's own screen draws (zynthian_omx_panel_tk): (layout, description), the layout from
     `describe --layout` (the derivation's, its displays included) and the description its curve terms are bound by.
-    None, said once, when omx-panel cannot give them (not installed, or one with no --layout)."""
+    None, said once, when omx-panel cannot give them (not installed, or one with no --layout). The plugin's own panel
+    (own_panel), when it has one, is given to both: its family, roles and displays are the plugin's."""
     try:
-        key = (path, os.stat(path).st_mtime)
+        key = (path, os.stat(path).st_mtime, panel)
     except OSError:
         return None
     if key in drawn_cache:
         return drawn_cache[key]
     drawn_cache[key] = None
-    panel = shutil.which("omx-panel")
-    if not panel:
+    omx_panel = shutil.which("omx-panel")
+    if not omx_panel:
         log_once("omx-panel", "omx-panel is not installed: plugin-hostd has no controller pages")
         return None
     try:
         def run(*args):
-            cmd = [panel, "describe", "--descriptor", path, *args]
+            cmd = [omx_panel, "describe", "--descriptor", path, *panel_args(panel), *args]
             return json.loads(subprocess.run(cmd, capture_output=True, text=True, check=True, timeout=30).stdout)
 
         layout = run("--layout")
         description = description_cache.get(key) or run()["description"]
+        if isinstance(layout, dict):
+            layout = panel_meters(layout, panel)
         if not isinstance(description, dict) or not isinstance(layout, dict) or "description" in layout \
                 or not isinstance(layout.get("sections"), list):
             raise ValueError("this omx-panel prints no layout for describe --layout")
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as e:
+        if panel:  # panel_drawn says it and describes again without the plugin's own panel
+            return None
         log_once(("omx-panel layout", path), "omx-panel describe --layout of %s failed (%s): the panel has no drawn view",
                  path, e)
         return None
@@ -1447,13 +1575,13 @@ class zynthian_engine_plugin_hostd(zynthian_engine):
         self.curves_bound = {}
         self.monitored = {}
 
-    # ---- The drawn view: the bars, curves and meters of the panel, drawn by the panel screen ----
+    # ---- The drawn view: the bars, curves and meters of the panel, drawn in Tk ----
 
     def set_drawn_view(self):
         """The panel's own screen (zynthian_widget_omx_panel) for a plugin whose panel has a bar group, a curve or a
         meter, for CLAP and LV2 alike: what the plain controller screens cannot show. Any other keeps them alone."""
         path = self.descriptor_path()
-        self.drawn = panel_drawn(path) if path else None
+        self.drawn = panel_drawn(path, self.own_panel()) if path else None
         if self.drawn and panel_data.drawn_parts(self.drawn[0]):
             self.custom_gui_fpath = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "zyngui",
                                                  "zynthian_widget_omx_panel.py")
@@ -1462,46 +1590,58 @@ class zynthian_engine_plugin_hostd(zynthian_engine):
 
     def curve(self, display):
         """The points of display `display` of the description, as plugin-hostd computes them from the plugin's values
-        now (curve_bind once, then curve_points); [] when it draws none (its reply says why, logged once)."""
+        now (curve_drawing's points); [] when it draws none."""
+        return self.curve_drawing(display)[0]
+
+    def curve_drawing(self, display):
+        """(the points, the taps) of display `display` of the description, as plugin-hostd computes them from the
+        plugin's values now (curve_bind once, then curve_points): the points as curve_points() reads them, the taps a
+        delay's time_response answers as curve_stems() reads them, None when the reply has none. ([], None) when it
+        draws nothing (its reply says why, logged once)."""
         if not self.drawn or self.instance is None:
-            return []
+            return [], None
         description = self.drawn[1]
         line = panel_data.curve_bind_line(self.instance, display, description)
         if not line:
-            return []
+            return [], None
         for attempt in (0, 1):
             try:
                 if self.curves_bound.get(display) != line:
                     daemon.call(line)
                     self.curves_bound[display] = line
-                return panel_data.curve_points(daemon.call(command("curve_points", self.instance, display, 96))[1])
+                reply = daemon.call(command("curve_points", self.instance, display, 96))[1]
+                return panel_data.curve_points(reply), panel_data.curve_stems(reply)
             except plugin_hostd_error as e:
                 # a respawned instance lost its binding: bind again, once
                 self.curves_bound.pop(display, None)
                 if attempt or e.code != protocol.find("reply.plugin-hostd.curve-term-missing"):
                     log_once(("curve", self.plugin_uri, display), "plugin-hostd draws no curve %s for %s: %s", display,
                              self.plugin_uri, e)
-                    return []
+                    return [], None
             except (OSError, plugin_hostd_down, plugin_hostd_timeout) as e:
                 log_once(("curve", self.plugin_uri, display), "plugin-hostd draws no curve %s for %s: %s", display,
                          self.plugin_uri, e)
-                return []
-        return []
+                return [], None
+        return [], None
 
     def meter(self, symbol):
-        """The last reading of output `symbol` (a meter) from the feedback port, None until one came. The monitor is
-        asked once per feedback connection."""
+        """The last reading of meter `symbol` of the drawn layout from the feedback port, None until one came: a meter
+        of more than one channel is one output per channel (panel_data.meter_outputs), read as one value
+        (panel_data.meter_reading). Each output's monitor is asked once per feedback connection."""
         if self.instance is None:
             return None
         fb = daemon.client.feedback
-        if fb.sock is not None and self.monitored.get(symbol) != fb.generation:
-            self.monitored[symbol] = fb.generation
-            try:
-                daemon.call(command("monitor_output", self.instance, symbol))
-            except (OSError, *FAILURES) as e:
-                log_once(("meter", self.plugin_uri, symbol), "plugin-hostd monitors no %s for %s: %s", symbol,
-                         self.plugin_uri, e)
-        return fb.values.get((self.instance, symbol))
+        facts = next((m for m in (self.drawn[0].get("meters") or [] if self.drawn else []) if m.get("symbol") == symbol), {})
+        outputs = panel_data.meter_outputs(symbol, facts.get("channels"))
+        for output in outputs:
+            if fb.sock is not None and self.monitored.get(output) != fb.generation:
+                self.monitored[output] = fb.generation
+                try:
+                    daemon.call(command("monitor_output", self.instance, output))
+                except (OSError, *FAILURES) as e:
+                    log_once(("meter", self.plugin_uri, output), "plugin-hostd monitors no %s for %s: %s", output,
+                             self.plugin_uri, e)
+        return panel_data.meter_reading(facts.get("kind"), [fb.values.get((self.instance, o)) for o in outputs])
 
     def replay_lines(self, bulk=False):
         """What puts the instance back in a daemon that lost it: the add, the preset, every value. bulk: the values
@@ -1605,6 +1745,22 @@ class zynthian_engine_plugin_hostd(zynthian_engine):
             except (plugin_hostd_down, plugin_hostd_timeout):
                 return None
 
+    def own_panel(self):
+        """The plugin's own panel for omx-panel (own_panel): the document plugin-hostd filed beside the descriptor
+        (panel_get), its panel stage waited for as the descriptor's scan is. None when it filed none: a plugin that
+        declares no panel, a scan that wrote none, or a daemon that has no panel_get (mod-host)."""
+        deadline = time.monotonic() + DESCRIPTOR_WAIT
+        while True:
+            try:
+                return own_panel(daemon.call(command("panel_get", uri_word(self.plugin_uri)))[1].strip().strip('"'))
+            except plugin_hostd_error as e:
+                if e.code == DESCRIPTOR_PENDING and time.monotonic() <= deadline:  # its panel stage still runs
+                    time.sleep(0.25)
+                    continue
+                return None
+            except (plugin_hostd_down, plugin_hostd_timeout):
+                return None
+
     def param_list(self, dlist):
         """(symbol, name, meta) in the plugin's own order: its descriptor, else its CLAP scan or its LV2 ports.
         The ports and the scan carry no scale: a stepped parameter is the descriptor's or param_info's to say."""
@@ -1660,7 +1816,7 @@ class zynthian_engine_plugin_hostd(zynthian_engine):
                         ids[symbol_of(c["id"])] = str(c["id"])
             except (OSError, ValueError, KeyError) as e:
                 logging.error(f"Can't read descriptor {path} => {e}")
-        cut = panel_layout(path, width, self.remote_ids(dcontrols)) if path else None
+        cut = panel_layout(path, width, self.remote_ids(dcontrols), self.own_panel()) if path else None
         if not cut:
             return []
         result = []

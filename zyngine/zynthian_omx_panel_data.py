@@ -3,9 +3,11 @@
 # ******************************************************************************
 # ZYNTHIAN PROJECT: Zynthian Engine (zynthian_omx_panel_data)
 #
-# A plugin panel's description as data: which part of the panel a screen shows, the curve_bind line plugin-hostd draws
-# a display's points from and the reply of curve_points, and the feedback line a meter's reading comes on. Nothing
-# here draws or computes a point: plugin-hostd computes (omx-dsp's omx_curve_points). Standard library only.
+# A plugin panel's description as data: which part of the panel a screen shows, the words a curve's axis and a
+# control's travel carry (omx-panel's panel domain), the curve_bind line plugin-hostd draws a display's points from and
+# the reply of curve_points, and the outputs a meter is read from. Nothing here draws or computes a point: Zynthian
+# draws in Tk (zyngui/zynthian_omx_panel_tk.py), plugin-hostd computes (omx-dsp's omx_curve_points). Standard library
+# only.
 #
 # Copyright (C) 2026 Pau Aliagas <linuxnow@gmail.com>
 #
@@ -18,7 +20,10 @@ import json
 import logging
 import math
 import os
-
+import re
+import signal
+import subprocess
+import threading
 
 # ---- What a screen shows of the panel ----
 
@@ -71,6 +76,55 @@ def curve_words(root=None):
     return _curve_words[root]
 
 
+_curve_legs = {}  # contract directory => leg words
+
+
+def curve_legs(root=None):
+    """The leg words a delay's tap lands on, omx-dsp's CURVE_LEGS of the curve.json curve_words reads, in their order
+    (the first is the dry tap's, on both legs); () when the declaration cannot be read, said once per directory."""
+    root = root or (os.environ.get("OMX_CONTRACT_PATH") or CONTRACT_PATH).split(":")[0]
+    if root not in _curve_legs:
+        try:
+            with open(os.path.join(root, "omx-dsp", "primitives", "curve.json")) as f:
+                _curve_legs[root] = tuple(json.load(f)["CURVE_LEGS"]["ids"])
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            logging.warning("omx-dsp's curve.json declares no readable CURVE_LEGS (%s): no tap is drawn", e)
+            _curve_legs[root] = ()
+    return _curve_legs[root]
+
+
+# ---- The words of a plugin's own panel: omx-panel's domain `panel`, read by code ----
+
+PANEL_DOMAIN = ("panel", "panel.json")  # <contract dir>/panel/panel.json, installed by omx-panel-contract
+_panel_words = {}  # (contract directory, item) => {code: word}
+
+
+def panel_words(item, root=None):
+    """{code: word} of a words item of omx-panel's domain `panel` (PANEL_DISPLAY_KINDS, PANEL_DISPLAY_SOURCES), each
+    word's `x-code` as the domain document of the contract directory declares it (OMX_CONTRACT_PATH's first, else the
+    installed one). {} when the document cannot be read, said once."""
+    root = root or (os.environ.get("OMX_CONTRACT_PATH") or CONTRACT_PATH).split(":")[0]
+    if (root, item) not in _panel_words:
+        try:
+            with open(os.path.join(root, *PANEL_DOMAIN)) as f:
+                words = json.load(f)["components"]["schemas"][item]["oneOf"]
+            _panel_words[root, item] = {w["x-code"]: w["const"] for w in words}
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            logging.warning("omx-panel's domain panel has no readable %s in %s (%s): a panel's numbers stay numbers",
+                            item, root, e)
+            _panel_words[root, item] = {}
+    return _panel_words[root, item]
+
+
+def panel_word(item, value, root=None):
+    """A display's kind or source of a plugin's own panel as its word: omx-clap-scan prints the number (omx-clap
+    keeps no panel words), the word's code in `item` of the panel domain; a word is read as it is. A number the item
+    has no word for stays the number, so it matches no word."""
+    if isinstance(value, int) and not isinstance(value, bool):
+        return panel_words(item, root).get(value, value)
+    return value
+
+
 def curve_bind_line(instance, index, description):
     """The curve_bind line of display `index` of a description (`omx-panel describe`'s): its kind, the family and a
     term per role, <role>[.<index>]=<symbol>:<unit>[@<shape>|...], the symbols as the daemon sets them. None for a
@@ -94,16 +148,46 @@ def curve_bind_line(instance, index, description):
 
 
 def curve_points(reply):
-    """The points of a curve_points reply ('<count> <x>,<y> ...'), ascending in x; [] for a reply that is not one."""
+    """The points of a curve_points reply, ascending in x; [] for a reply that is not one. The reply is
+    '<count> <marks> <x>,<y> ...' (plugin-hostd-protocol's curve-points-reply): the marks are one word after the count,
+    '-' when none, each band a feedback corrector planted otherwise; a delay's taps follow the points ('stems ...').
+    Neither is a point: the marks and the taps are not drawn here."""
     words = reply.split()
     try:
         n = int(words[0])
-        points = [tuple(float(v) for v in w.split(",")) for w in words[1:n + 1]]
+        if len(words) < 2 or words[1].count(",") == 1:
+            return []  # no marks word: a reply of another grammar
+        points = [tuple(float(v) for v in w.split(",")) for w in words[2:n + 2]]
     except (IndexError, ValueError):
         return []
     if len(points) != n or any(len(p) != 2 or not all(math.isfinite(v) for v in p) for p in points):
         return []
     return points
+
+
+def curve_stems(reply):
+    """The taps of a curve_points reply, each (time ms, level dB, shade 0..1, letter) as the panel draws a
+    stem (its view's set_stems); None for a reply with no taps or a malformed one. A delay's time_response answers
+    them after the points, 'stems <count> <t>,<dB>,<shade>,<leg> ...' (plugin-hostd-protocol's curve-points-reply).
+    The letter is the leg's, as CURVE_LEGS says it (curve_legs): none for the first, the dry tap's on both legs, else
+    the leg word's initial; a leg word it does not hold refuses the reply."""
+    words = reply.split()
+    if "stems" not in words:
+        return None
+    at = words.index("stems")
+    legs = curve_legs()
+    try:
+        int(words[0])
+        n = int(words[at + 1])
+        stems = []
+        for w in words[at + 2:]:
+            t, db, shade, leg = w.split(",")
+            stems.append((float(t), float(db), float(shade), " " if leg == legs[0] else leg[0].upper()))
+            if leg not in legs or not all(math.isfinite(v) for v in stems[-1][:3]):
+                return None
+    except (IndexError, ValueError):
+        return None
+    return stems if len(stems) == n else None
 
 
 def output_set(line, verb):
@@ -116,3 +200,20 @@ def output_set(line, verb):
         return int(words[1]), words[2], float(words[3])
     except ValueError:
         return None
+
+
+# ---- A meter's reading: the outputs it comes from ----
+
+def meter_outputs(symbol, channels):
+    """The outputs a meter's reading comes from: its symbol for one channel, `<symbol>_<channel>` from 0 for more, the
+    host's naming (omx-clap-host doc/reference.md, Meters; omx-plugins' LV2 face names its output ports the same)."""
+    n = channels if isinstance(channels, int) and not isinstance(channels, bool) and channels > 1 else 1
+    return [symbol] if n == 1 else [f"{symbol}_{c}" for c in range(n)]
+
+
+def meter_reading(kind, readings):
+    """One reading of a meter's channels: a level's louder leg, a gain reduction's deepest; None until one came."""
+    got = [r for r in readings if r is not None]
+    if not got:
+        return None
+    return min(got) if kind == "gain-reduction" else max(got)
