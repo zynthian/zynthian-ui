@@ -977,6 +977,11 @@ class zynthian_engine_jalv(zynthian_engine_jalv_base):
         self.reset()
 
     def load_preset_info(self):
+        # The plugin may have rewritten its presets when jalv instantiated it => regenerate the cache if so
+        try:
+            zynthian_lv2.refresh_plugin_presets_cache(self.plugin_url, self.plugin_name)
+        except Exception as e:
+            logging.error(f"Can't refresh presets cache for '{self.plugin_name}' => {e}")
         self.preset_info = zynthian_lv2.get_plugin_presets_cache(self.plugin_name)
 
     def get_custom_gui_fpath(self):
