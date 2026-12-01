@@ -886,19 +886,19 @@ class zynthian_gui_mixer_strip():
     def draw_fader_text(self):
         desc_parts = self.chain.get_description_parts(basepath=False, preset=True)
         line1 = desc_parts[0]
-        bank = desc_parts[1]
-        preset = desc_parts[2]
-        if bank and not line1.endswith(bank):
-            line2 = bank
-            if preset:
-                line2 += "/" + preset
-                vw = self.gui_mixer.font_fader.measure(line2)
-                if vw > self.fader_text_limit:
-                    line2 = preset
-        elif preset:
-            line2 = preset
-        else:
-            line2 = None
+        line2 = None
+        if len(desc_parts) >= 2:
+            bank = desc_parts[1]
+            preset = desc_parts[2]
+            if bank and not line1.endswith(bank):
+                line2 = bank
+                if preset:
+                    line2 += "/" + preset
+                    vw = self.gui_mixer.font_fader.measure(line2)
+                    if vw > self.fader_text_limit:
+                        line2 = preset
+            elif preset:
+                line2 = preset
         label_parts = []
         for line in [line1, line2]:
             if line:
