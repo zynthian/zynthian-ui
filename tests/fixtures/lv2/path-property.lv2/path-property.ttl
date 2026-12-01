@@ -1,0 +1,31 @@
+@prefix atom:  <http://lv2plug.in/ns/ext/atom#> .
+@prefix doap:  <http://usefulinc.com/ns/doap#> .
+@prefix lv2:   <http://lv2plug.in/ns/lv2core#> .
+@prefix mod:   <http://moddevices.com/ns/mod#> .
+@prefix patch: <http://lv2plug.in/ns/ext/patch#> .
+@prefix rdfs:  <http://www.w3.org/2000/01/rdf-schema#> .
+
+<urn:zynthian-test:path-property#sfzfile>
+    a lv2:Parameter ;
+    rdfs:label "SFZ file" ;
+    rdfs:range atom:Path ;
+    mod:fileTypes "sfz" .
+
+<urn:zynthian-test:path-property>
+    a lv2:InstrumentPlugin , lv2:Plugin ;
+    doap:name "Path property" ;
+    patch:writable <urn:zynthian-test:path-property#sfzfile> ;
+    lv2:port [
+        a lv2:InputPort , lv2:ControlPort ;
+        lv2:index 0 ;
+        lv2:symbol "volume" ;
+        lv2:name "Volume" ;
+        lv2:default 0.0 ;
+        lv2:minimum -80.0 ;
+        lv2:maximum 6.0
+    ] , [
+        a lv2:OutputPort , lv2:AudioPort ;
+        lv2:index 1 ;
+        lv2:symbol "out" ;
+        lv2:name "Out"
+    ] .

@@ -1,0 +1,9 @@
+@prefix lv2:  <http://lv2plug.in/ns/lv2core#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+# A plugin described only (no binary is ever loaded): an instrument that takes a file through a patch property whose
+# range is atom:Path, as sfizz's sfizz:sfzfile, for zynthian_lv2.get_plugin_ports read through the real lilv
+<urn:zynthian-test:path-property>
+    a lv2:Plugin ;
+    lv2:binary <path-property.so> ;
+    rdfs:seeAlso <path-property.ttl> .
