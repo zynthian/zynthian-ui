@@ -121,8 +121,10 @@ def send_pr(pkg, category, name, tag, github, dry_run, yes):
             return
         me = run("gh", "api", "user", "-q", ".login")
         run("gh", "repo", "fork", CATALOG, "--clone=false")
-        ssh = run("gh", "config", "get", "git_protocol", check=False) == "ssh"
-        fork_url = f"git@github.com:{me}/zynthian-packages.git" if ssh else f"https://github.com/{me}/zynthian-packages.git"
+        # Push over SSH when your SSH key works with GitHub (no password prompt), else over HTTPS
+        ssh_ok = "successfully authenticated" in subprocess.run(
+            ["ssh", "-o", "BatchMode=yes", "-T", "git@github.com"], capture_output=True, text=True).stderr
+        fork_url = f"git@github.com:{me}/zynthian-packages.git" if ssh_ok else f"https://github.com/{me}/zynthian-packages.git"
         branch = f"{re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')}-{tag or 'latest-build'}"
         what = f"{name} {tag}" if tag else f"{name} (latest build)"
         title = f"Add {what}" if is_new else f"Update {what}"
