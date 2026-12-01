@@ -82,6 +82,8 @@ class zynthian_gui_selector(zynthian_gui_base):
             selectforeground=zynthian_gui_config.color_ctrl_tx,
             selectmode=tkinter.SINGLE,
             exportselection=False)  # Else selecting in another listbox clears this one's selection
+        self.listbox_height = 1
+        self.listbox.bind("<Configure>", self.cb_listbox_configure)
 
         # Configure layout
         self.tiny_ctrls = tiny_ctrls
@@ -329,19 +331,30 @@ class zynthian_gui_selector(zynthian_gui_base):
         self.listbox.selection_set(index)
         # Set window
         if see:
-            # Restore vertical position
-            self.listbox.yview_moveto(self.scroll_y)
-            # Show next/previous item when scrolling but ensure selected item is in view
-            self.listbox.see(index + 1)
-            self.listbox.see(index - 1)
-            self.listbox.see(index)
-            self.scroll_y = self.listbox.yview()[0]  # Save vertical position
-            if self.listbox.bbox(index):
-                self.list_entry_height = self.listbox.bbox(index)[3]
+            self.see_listbox(index)
         # Set index value
         self.index = index
         self.last_index_change_ts = datetime.now()
         zynsigman.send(zynsigman.S_GUI, zynsigman.SS_GUI_VIEW_SELECT, view=self)
+
+    def see_listbox(self, index):
+        """Scroll the listbox so that the item at index and its neighbours are visible"""
+        # Restore vertical position
+        self.listbox.yview_moveto(self.scroll_y)
+        # Show next/previous item when scrolling but ensure selected item is in view
+        self.listbox.see(index + 1)
+        self.listbox.see(index - 1)
+        self.listbox.see(index)
+        self.scroll_y = self.listbox.yview()[0]  # Save vertical position
+        if self.listbox.bbox(index):
+            self.list_entry_height = self.listbox.bbox(index)[3]
+
+    def cb_listbox_configure(self, event):
+        # Keep the selected item and its neighbours in view when the listbox is resized.
+        # The first sizes of a new view may be transient (layout not settled yet).
+        if event.height != self.listbox_height:
+            self.listbox_height = event.height
+            self.see_listbox(self.index)
 
     def select_listbox_by_name(self, name):
         names = self.listbox.get(0, self.listbox.size())

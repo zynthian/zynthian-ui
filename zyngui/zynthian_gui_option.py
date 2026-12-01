@@ -3,7 +3,7 @@
 #
 # Zynthian GUI Option Selector Class
 #
-# Copyright (C) 2015-2024 Fernando Moyano <jofemodo@zynthian.org>
+# Copyright (C) 2015-2026 Fernando Moyano <jofemodo@zynthian.org>
 #
 # ******************************************************************************
 #
@@ -43,10 +43,22 @@ class zynthian_gui_option(zynthian_gui_selector_info):
         self.cb_select = None
         self.click_type = False
         self.close_on_select = True
+        self.help_fpath = None
         super().__init__("Menu")
 
-    def config(self, title, options, cb_select, close_on_select=True, click_type=False, index=None):
+    def config(self, title, options, cb_select, close_on_select=True, click_type=False, index=None, help_fpath=None):
+        """Configure the options menu
+
+        title : Title of the menu
+        options : Dictionary of options {label: param} or {label: [param, [info, icon]]}, or function returning it
+        cb_select : Function called with (label, param) or (label, param, click type) when an option is selected
+        close_on_select : True to close the menu when an option is selected
+        click_type : True to pass the click type to cb_select
+        index : Index of option to select (Default: keep selection if the menu didn't change, else first option)
+        help_fpath : Help page for this menu (Default: generic selector help)
+        """
         #TODO: Refactor to remove shadow of Tk config() method.
+        self.help_fpath = help_fpath
         reset_index = False
         self.tts_title = title
         if title != self.title:
@@ -71,6 +83,7 @@ class zynthian_gui_option(zynthian_gui_selector_info):
             self.index = index
 
     def config_file_list(self, title, dpaths, fpat, cb_select, close_on_select=True, click_type=False):
+        self.help_fpath = None
         self.title = title
         self.options = {}
         self.options_cb = None
@@ -122,6 +135,12 @@ class zynthian_gui_option(zynthian_gui_selector_info):
 
     def set_select_path(self):
         self.select_path.set(self.title)
+
+    def get_help_fpath(self, screen):
+        fpaths = super().get_help_fpath(screen)
+        if self.help_fpath and not self.param_editor_zctrl:
+            fpaths.insert(0, self.help_fpath)
+        return fpaths
 
     def topbar_short_touch_action(self):
         self.zyngui.back_screen()

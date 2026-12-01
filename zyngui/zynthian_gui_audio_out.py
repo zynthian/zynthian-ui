@@ -3,7 +3,7 @@
 #
 # Zynthian GUI Audio-Out Selector Class
 #
-# Copyright (C) 2015-2024 Fernando Moyano <jofemodo@zynthian.org>
+# Copyright (C) 2015-2026 Fernando Moyano <jofemodo@zynthian.org>
 #
 # ******************************************************************************
 #
@@ -130,17 +130,9 @@ class zynthian_gui_audio_out(zynthian_gui_selector_info):
                 for c in b:
                     if c.startswith("system:"):
                         chans.append(int(c.split("_")[-1]) - 1)
-                zctrls = self.zyngui.state_manager.alsa_mixer_processor.engine.get_controllers_dict()
-                for symbol, zctrl in zctrls.items():
-                    if zctrl.graph_path[4]:
-                        chan = zctrl.graph_path[1]
-                    else:
-                        chan = zctrl.graph_path[2]
-                    if chan in chans:
-                        ctrl_list.append(symbol)
-                    sleep(0.01)
-            except:
-                pass
+                ctrl_list = self.zyngui.state_manager.alsa_mixer_processor.engine.get_io_ctrl_list(chans, "output")
+            except Exception as e:
+                logging.error(f"Can't get audio level controls for {self.list_data[i][1]} => {e}")
             self.zyngui.state_manager.end_busy("alsa_output")
             if ctrl_list:
                 self.zyngui.show_screen("alsa_mixer", params=ctrl_list)

@@ -421,7 +421,8 @@ class zynthian_side_chain(tkinter.Canvas):
             return
 
         #Scroll the canvas to ensure the selected node is visible.
-        self.update_idletasks() # Ensure all redrawing has completed
+        # No update_idletasks(): bbox() is valid as soon as items are created/configured, and a Tk
+        # idle flush from a non-main thread runs main-thread idle callbacks while this thread holds screen_lock
         # Get node's coords
         try:
             x0, y0, x1, y1 = self.bbox(node_id)

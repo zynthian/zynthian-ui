@@ -3,7 +3,7 @@
 #
 # Zynthian Keyboard Binding Class
 #
-# Copyright (C) 2019-2023 Brian Walton <riban@zynthian.org>
+# Copyright (C) 2019-2026 Brian Walton <riban@zynthian.org>
 #
 # ******************************************************************************
 #

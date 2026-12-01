@@ -1886,9 +1886,18 @@ class zynthian_chain_manager:
         symbol : Control symbol
         """
 
-        zctrl = proc.controllers_dict.get(symbol)
-        if zctrl is None:
+        try:
+            zctrl = proc.controllers_dict.get(symbol)
+        except AttributeError:
             return
+        if zctrl is not None:
+            self.clear_zctrl_midi_binding(zctrl)
+
+    def clear_zctrl_midi_binding(self, zctrl):
+        """Removes all midi bindings from a zctrl, including automation only if no patterns automated by this control
+
+        zctrl : Controller object
+        """
 
         for key in list(self.midi_cc_binding):
             if zctrl not in self.midi_cc_binding[key]:
@@ -2154,7 +2163,7 @@ class zynthian_chain_manager:
             return
 
         if isinstance(obj, zynthian_controller):
-            self.clear_midi_binding(obj.processor, obj.symbol)
+            self.clear_zctrl_midi_binding(obj)
 
         elif isinstance(obj, zynthian_processor):
             for symbol in obj.controllers_dict:

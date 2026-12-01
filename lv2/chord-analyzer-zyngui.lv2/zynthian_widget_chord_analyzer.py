@@ -3,7 +3,7 @@
 #
 # Zynthian Widget Class for NAM (Neural Amp Modeler) plugin
 #
-# Copyright (C) 2015-2025 Jofemodo <fernando@zynthian.org>
+# Copyright (C) 2015-2025 Fernando Moyano <jofemodo@zynthian.org>
 #
 # ******************************************************************************
 #

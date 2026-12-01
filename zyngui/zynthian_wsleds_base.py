@@ -3,7 +3,7 @@
 #
 # Zynthian GUI Base Class for WS281X LEDs Management
 #
-# Copyright (C) 2015-2023 Fernando Moyano <jofemodo@zynthian.org>
+# Copyright (C) 2015-2026 Fernando Moyano <jofemodo@zynthian.org>
 #
 # ******************************************************************************
 #
@@ -247,26 +247,32 @@ class zynthian_wsleds_base:
                 logging.exception(traceback.format_exc())
             self.show()
 
-            if self.wsled_state_enabled and (self.zyngui.capture_log or self.zyngui.websocket_clients or self.ctrldev_manager.need_wsled_state()):
-                try:
-                    wsled_state = []
-                    for i in range(self.num_leds):
-                        c = str(self.get_led(i))
-                        try:
-                            wsled_state.append(self.wscolors_dict[c])
-                        except:
-                            wsled_state.append("0")
-                    wsled_state = ",".join(wsled_state)
-                    if wsled_state != self.last_wsled_state:
-                        self.last_wsled_state = wsled_state
-                        self.wsled_state_changed = True
-                        if self.zyngui.capture_log:
-                            self.zyngui.write_capture_log("LEDSTATE:" + wsled_state)
-                            # logging.debug(f"Capturing LED state log => {wsled_state}")
-                except Exception as e:
-                    logging.error(f"Generating LED state string => {e}")
+        # Also in power save mode, so remote views (e.g. webconf mockup) light-off the LEDs like the device.
+        # The power save pulse isn't a state color => reported as off.
+        self.update_wsled_state()
 
         self.blink_count += 1
+
+    def update_wsled_state(self):
+        """Update the LED state string (wsled_state feedback, workflow capture, controller drivers) if needed"""
+        if self.wsled_state_enabled and (self.zyngui.capture_log or self.zyngui.websocket_clients or self.ctrldev_manager.need_wsled_state()):
+            try:
+                wsled_state = []
+                for i in range(self.num_leds):
+                    c = str(self.get_led(i))
+                    try:
+                        wsled_state.append(self.wscolors_dict[c])
+                    except:
+                        wsled_state.append("0")
+                wsled_state = ",".join(wsled_state)
+                if wsled_state != self.last_wsled_state:
+                    self.last_wsled_state = wsled_state
+                    self.wsled_state_changed = True
+                    if self.zyngui.capture_log:
+                        self.zyngui.write_capture_log("LEDSTATE:" + wsled_state)
+                        # logging.debug(f"Capturing LED state log => {wsled_state}")
+            except Exception as e:
+                logging.error(f"Generating LED state string => {e}")
 
     def reset_last_state(self):
         self.last_wsled_state = ""

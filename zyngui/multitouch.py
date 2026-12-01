@@ -3,7 +3,7 @@
 #
 # Zynthian GUI Multitouch Driver Class
 #
-# Copyright (C) 2023-2025 Brian Walton <riban@zynthian.org>
+# Copyright (C) 2023-2026 Brian Walton <riban@zynthian.org>
 #
 # ******************************************************************************
 #

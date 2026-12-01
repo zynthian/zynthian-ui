@@ -6,7 +6,7 @@ description: Operate a zynthian UI (real device, virtual zynthian container or l
 # Zynthian operator
 
 Drive the zynthian UI with `scripts/zynctl.py` (in this skill's directory). It sends CUIAs over the UI websocket
-(port 8370) and reads the `screen_state` feedback, so every step returns the resulting view as text.
+and reads the `screen_state` feedback, so every step returns the resulting view as text.
 This is much cheaper and more reliable than screenshots: use screenshots only for views that report no list.
 
 ```
@@ -39,7 +39,15 @@ Lists longer than 30 items show a window around the selection; add `--full` for 
 |---|---|---|
 | Real device | The user's instrument | `zynthian.lan` (default, or `ZYNTHIAN_HOST`) |
 | Virtual zynthian | LXC test container | `zynthian-pc.local` |
-| Local desktop UI | Started from `~/Zynthian/zynthian-ui` | `localhost` |
+| Local desktop UI | Started from `~/Zynthian/zynthian-ui` | `localhost --port 8370` |
+
+The UI websocket (port 8370) only listens on the device's localhost. By default zynctl connects through
+webconf's bridge, `ws://HOST/zynws`. If the root password isn't the default one, pass `--password`
+(or `ZYNTHIAN_PASSWORD`); a 403 error means it's missing or wrong. For TLS use `--url wss://HOST/zynws`
+with `--ca FILE` (the zynthian CA, from `https://HOST/cert/zynthian-ca.crt`) or `--insecure`.
+`--port 8370` connects straight to the UI websocket: local desktop UI, on the device itself, through an
+SSH tunnel (`ssh -N -L 8370:localhost:8370 root@HOST`, then `--host localhost --port 8370`), or a UI
+older than the localhost-only change.
 
 The UI must run code with the `screen_state` websocket feedback (zynthian-ui commit 40f5a4a1 or later).
 

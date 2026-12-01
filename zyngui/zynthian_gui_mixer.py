@@ -27,11 +27,13 @@ import copy
 import tkinter
 import logging
 #import traceback
-from time import sleep, monotonic
-from math import log10, sqrt
+
 from threading import Timer
+from math import log10, sqrt
+from time import sleep, monotonic
 from os.path import basename, splitext
 from PIL import Image, ImageTk, ImageDraw, ImageFont
+
 
 # Zynthian specific modules
 from zyncoder.zyncore import lib_zyncore
@@ -882,16 +884,31 @@ class zynthian_gui_mixer_strip():
                 self.canvas.coords(self.fader_horizontal, self.x, self.fader_y, self.x + self.wwidth * level, self.fader_y + self.balance_height)
 
     def draw_fader_text(self):
-        label_parts = self.chain.get_description(2).split("\n") + [""]
-        for i, label in enumerate(label_parts):
-            self.canvas.itemconfig(self.fader_text, text=label)
-            bounds = self.canvas.bbox(self.fader_text)
-            if bounds and bounds[3] - bounds[1] > self.fader_text_limit:
-                while bounds and bounds[3] - bounds[1] > self.fader_text_limit:
-                    label = label[:-1]
-                    self.canvas.itemconfig(self.fader_text, text=label)
-                    bounds = self.canvas.bbox(self.fader_text)
-                label_parts[i] = label + "..."
+        desc_parts = self.chain.get_description_parts(basepath=False, preset=True)
+        line1 = desc_parts[0]
+        bank = desc_parts[1]
+        preset = desc_parts[2]
+        if bank and not line1.endswith(bank):
+            line2 = bank
+            if preset:
+                line2 += "/" + preset
+                vw = self.gui_mixer.font_fader.measure(line2)
+                if vw > self.fader_text_limit:
+                    line2 = preset
+        elif preset:
+            line2 = preset
+        else:
+            line2 = None
+        label_parts = []
+        for line in [line1, line2]:
+            if line:
+                vw = self.gui_mixer.font_fader.measure(line)
+                if vw > self.fader_text_limit:
+                    while vw > self.fader_text_limit:
+                        line = line[:-1]
+                        vw = self.gui_mixer.font_fader.measure(line)
+                    line = line + "..."
+                label_parts.append(line)
         self.canvas.itemconfig(self.fader_text, text="\n".join(label_parts))
 
     def update_clip_progress(self, progress):
@@ -1237,7 +1254,7 @@ class zynthian_gui_mixer(zynthian_gui_base):
         self.zynseq = self.state_manager.zynseq
         self.bpb = 4
         self.beat = 0
-        self.chain_strips = [] # List of channel strips excluding main mixbus, indexed by strip position
+        self.chain_strips = [] # List of chain strips, including the main mixbus, indexed by strip position
         self.state_changed = True
         self.press_event = None
         self.dragging = False # True if click/touch dragging
@@ -1386,7 +1403,7 @@ class zynthian_gui_mixer(zynthian_gui_base):
         self.mono_color = "#B0B0B0"
         font_size = min(int(0.5 * self.legend_height), int(0.25 * self.width))
         self.font = (zynthian_gui_config.font_family, font_size)
-        self.font_fader = (zynthian_gui_config.font_family, int(0.9 * font_size))
+        self.font_fader = tkinter.font.Font(family=zynthian_gui_config.font_family, size=int(0.9 * font_size))
         self.font_clip_state = (zynthian_gui_config.font_family, int(0.6 * font_size))
         self.font_clip_title = (zynthian_gui_config.font_family, int(0.8 * font_size))
         self.font_clip_title_small = ("sans-serif", int(0.65 * font_size))
@@ -2078,7 +2095,7 @@ class zynthian_gui_mixer(zynthian_gui_base):
             self.right_canvas.itemconfig("launcher_show", state=tkinter.NORMAL)
             self.highlight_launcher()
             if self.shown:
-                self.zyngui.current_screen = "launcher"
+                self.set_current_screen("launcher")
             self.tts_title = "Launcher"
         else:
             self.left_canvas.itemconfig("fader", state=tkinter.NORMAL)
@@ -2088,7 +2105,7 @@ class zynthian_gui_mixer(zynthian_gui_base):
             self.left_canvas.itemconfig("launcher_show", state=tkinter.HIDDEN)
             self.right_canvas.itemconfig("launcher_show", state=tkinter.HIDDEN)
             if self.shown:
-                self.zyngui.current_screen = "mixer"
+                self.set_current_screen("mixer")
             self.tts_title = "Mixer"
 
         for strip in self.chain_strips:
@@ -2097,6 +2114,12 @@ class zynthian_gui_mixer(zynthian_gui_base):
         zynsigman.send(zynsigman.S_GUI, zynsigman.SS_GUI_LAUNCHER_MODE, mode=launcher_mode)
         if self.shown and self.zyngui.tts:
             self.zyngui.tts.announce(f"View: {self.tts_title}")
+
+    def set_current_screen(self, screen):
+        """Switch the shown root view between "mixer" and "launcher" (same view object), signaling the change"""
+        if self.zyngui.current_screen != screen:
+            self.zyngui.current_screen = screen
+            zynsigman.send(zynsigman.S_GUI, zynsigman.SS_GUI_SHOW_SCREEN, screen=screen)
 
     def toggle_launcher_mode(self):
         self.set_launcher_mode(not self.launcher_mode)

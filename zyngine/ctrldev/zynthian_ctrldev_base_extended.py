@@ -3,7 +3,7 @@
 #
 # Zynthian Control Device Manager Extended Base Classes
 #
-# Copyright (C) 2024 Oscar Acena <oscaracena@gmail.com>
+# Copyright (C) 2024-2025 Oscar Aceña <oscaracena@gmail.com>
 #
 # ******************************************************************************
 #

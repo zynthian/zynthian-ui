@@ -298,6 +298,23 @@ def config_custom_switches():
     #logging.debug(f"CUSTOM_SWITCH_UI_ACTIONS => \n {custom_switch_ui_actions}")
 
 
+def is_cuia_on_switch(cuia):
+    """Check if a CUIA is bound to a custom switch, with any press type (short, bold, long, alt, ...)
+
+    cuia : CUIA name (case insensitive), e.g. "SCREEN_ALSA_MIXER"
+    Returns : True if any custom switch UI action runs this CUIA
+    """
+
+    cuia = cuia.upper()
+    for cuias in custom_switch_ui_actions:
+        if not cuias:
+            continue
+        for action in cuias.values():
+            if action and action.split(maxsplit=1)[0].upper() == cuia:
+                return True
+    return False
+
+
 def config_zynpot2switch():
     global zynpot2switch
     zynpot2switch = []

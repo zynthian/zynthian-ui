@@ -3,7 +3,7 @@
 #
 # zynthian_engine is the base class for the Zynthian Synth Engine
 #
-# Copyright (C) 2015-2024 Fernando Moyano <jofemodo@zynthian.org>
+# Copyright (C) 2015-2026 Fernando Moyano <jofemodo@zynthian.org>
 #
 # ******************************************************************************
 #
@@ -511,6 +511,7 @@ class zynthian_engine(zynthian_basic_engine):
 
     def get_preset_list(self, bank, processor=None):
         logging.info('Getting Preset List for %s: NOT IMPLEMENTED!', self.name)
+        return []
 
     def set_preset(self, processor, preset, preload=False):
         if isinstance(preset[1], int):

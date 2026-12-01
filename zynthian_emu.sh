@@ -4,7 +4,7 @@
 # 
 # Start all services needed by zynthian emulator
 # 
-# Copyright (C) 2015-2016 Fernando Moyano <jofemodo@zynthian.org>
+# Copyright (C) 2015-2017 Fernando Moyano <jofemodo@zynthian.org>
 #
 #******************************************************************************
 # 

@@ -3,7 +3,7 @@
 #
 # Zynthian Widget Class for envelope screen type
 #
-# Copyright (C) 2015-2024 Fernando Moyano <fernando@zynthian.org>
+# Copyright (C) 2015-2026 Fernando Moyano <jofemodo@zynthian.org>
 #
 # ******************************************************************************
 #

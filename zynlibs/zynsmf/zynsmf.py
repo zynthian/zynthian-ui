@@ -3,7 +3,7 @@
 #
 # A Python wrapper for zynsmf library
 #
-# Copyright (C) 2021 Brian Walton <riban@zynthian.org>
+# Copyright (C) 2021-2026 Brian Walton <riban@zynthian.org>
 #
 # ********************************************************************
 #

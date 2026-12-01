@@ -3,7 +3,7 @@
 #
 # Zynthian Control Device Driver for "Novation Launchpad Pro MK2"
 #
-# Copyright (C) 2015-2025 Fernando Moyano <jofemodo@zynthian.org>
+# Copyright (C) 2015-2026 Fernando Moyano <jofemodo@zynthian.org>
 #                         Brian Walton <riban@zynthian.org>
 #
 # ******************************************************************************

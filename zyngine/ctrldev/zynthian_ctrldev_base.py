@@ -5,7 +5,7 @@
 #
 # Copyright (C) 2015-2026 Fernando Moyano <jofemodo@zynthian.org>
 #                         Brian Walton <riban@zynthian.org>
-#                         Oscar Acena <oscaracena@gmail.com>
+#                         Oscar Aceña <oscaracena@gmail.com>
 #
 # ******************************************************************************
 #

@@ -573,14 +573,15 @@ class zynthian_widget_organelle(zynthian_widget_base):
             self.after(self.batch_update_after, self.perform_update)
 
     def perform_update(self):
-        """Perform all batched canvas operations and refresh the canvas."""
+        """Perform all batched canvas operations. Runs in the main (Tk) thread (after callback).
+
+        No update()/update_idletasks(): Tk redraws the canvas as soon as this returns to the main loop.
+        """
         self.update_pending = False
-        if self.pending_batch:
-            for op, args, kwargs in self.pending_batch:
-                op(*args, **kwargs)
-            self.pending_batch = []
-        self.canvas.update_idletasks()
-        self.canvas.update()
+        # Swap the list first: the OSC thread keeps appending to pending_batch meanwhile
+        batch, self.pending_batch = self.pending_batch, []
+        for op, args, kwargs in batch:
+            op(*args, **kwargs)
 
     def add_to_batch(self, operation, *args, **kwargs):
         """
@@ -594,10 +595,10 @@ class zynthian_widget_organelle(zynthian_widget_base):
 
     def handle_gFlip(self, path, args):
         #logging.debug(f"Received OSC: {path} {args}")
-        if not self.batch_updates:
-            self.canvas.update_idletasks()
-            self.canvas.update()
-        else:
+        # Runs in the OSC server thread: no update()/update_idletasks() here, they would run main-thread
+        # callbacks and window events inside this thread's Tk call. Without batching, the canvas
+        # operations are already done and Tk redraws them from its main loop.
+        if self.batch_updates:
             self.schedule_update()
 
     def handle_gCleanln(self, path, args):
