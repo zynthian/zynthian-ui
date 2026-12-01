@@ -39,6 +39,8 @@ import zynconf
 from zyncoder.zyncore import lib_zyncore
 from zyngui import zynthian_gui_config
 from zyngine.zynthian_mainloop_lock import MainLoopLock
+from zynautoconnect.mod_ui_routes import drop_mod_ui_routes
+from zynautoconnect.hosted_nodes import hosted_instance, client_of_instance
 
 # -------------------------------------------------------------------------------
 # Configure logging
@@ -246,6 +248,24 @@ def set_port_friendly_name(port, friendly_name=None):
 
 def get_ports(name, is_input=None):
     return jclient.get_ports(name, is_input=is_input)
+
+
+def hosted_key():
+    """plugin-hostd's instance key, from plugin-hostd-protocol's table (node_metadata); None from a protocol that
+    declares none."""
+    try:
+        from zyngine import zynthian_plugin_hostd_protocol
+        return zynthian_plugin_hostd_protocol.reply_codes().instance_key()
+    except Exception:
+        return None
+
+
+def hosted_client(instance):
+    """The name of the JACK client that carries plugin-hostd's instance key for `instance`, or None."""
+    key = hosted_key()
+    if key is None or jclient is None:
+        return None
+    return client_of_instance(jclient, instance, key)
 
 def get_a2m_ports():
     """ Returns list of audio to midi (port name, title)"""
@@ -1065,10 +1085,10 @@ def _midi_autoconnect():
     # if get_port_aliases(port)[0] in zynthian_gui_config.enabled_midi_fb_ports:
     # required_routes[port.name].add("ZynMidiRouter:ctrl_out")
 
-    # Remove mod-ui routes
-    for dst in list(required_routes.keys()):
-        if dst.startswith("effect_"):
-            required_routes.pop(dst)
+    # Remove mod-ui routes; plugin-hostd's clients, told by their instance key, keep theirs
+    key = hosted_key()
+    drop_mod_ui_routes(required_routes, chain_manager.processors.values(),
+                       hosted=(lambda client: hosted_instance(jclient, client, key) is not None) if key else None)
     # Workaround for mod-host auto routing
     try:
         port = jclient.get_port_by_name("mod-host:midi_in")
