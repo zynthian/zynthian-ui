@@ -110,7 +110,9 @@ def stub_missing_modules():
     for name in STUB_IF_MISSING:
         try:
             importlib.import_module(name)
-        except ImportError:
+        except (ImportError, OSError):
+            # OSError: the binding is installed but cannot load its library. Debian's python3-lilv loads
+            # "liblilv-0.so", the name only liblilv-dev provides, so beside liblilv-0-0 alone its import raises.
             sys.modules[name] = mock.MagicMock(name=f"stub:{name}")
             stubbed.append(name)
     return stubbed
