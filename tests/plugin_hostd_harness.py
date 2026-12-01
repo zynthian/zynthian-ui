@@ -54,9 +54,10 @@ def need(*modules):
 AUTOCONNECT = mock.MagicMock(name="zynautoconnect")
 REAL_AUTOCONNECT = importlib.import_module("zynautoconnect")
 LV2 = importlib.import_module("zyngine.zynthian_lv2")
-# zynthian_lv2's ports of the test plugins, by URI; a test file adds its own
-LV2_PORTS = {"urn:test:amp": {0: {"symbol": "gain", "name": "Gain", "range": {"min": -90, "max": 90}, "value": 0,
-                                  "is_integer": False, "is_toggled": False}}}
+# zynthian_lv2's ports of the test plugins, by URI, as zynthian_lv2.get_plugin_ports gives them: a list, in the plugin's
+# order (a dict here would hide a .values() that raises on every real plugin); a test file adds its own
+LV2_PORTS = {"urn:test:amp": [{"symbol": "gain", "name": "Gain", "range": {"min": -90, "max": 90}, "value": 0,
+                               "is_integer": False, "is_toggled": False}]}
 # the presets Zynthian's cache holds for an LV2 plugin, by plugin name, as jalv reads them: a bank label to its URL and
 # presets; a test sets it, and a plugin it does not name has none
 LV2_PRESETS = {}
@@ -81,7 +82,7 @@ def stand_in(case):
         _replace(case, module, "zynautoconnect", AUTOCONNECT)
     _replace(case, sys.modules, "zynautoconnect", AUTOCONNECT)
     _replace(case, LV2, "engines_by_type", {"MIDI Synth": {}, "Audio Effect": {}})
-    _replace(case, LV2, "get_plugin_ports", lambda uri: LV2_PORTS.get(uri, {}))
+    _replace(case, LV2, "get_plugin_ports", lambda uri: LV2_PORTS.get(uri, []))
     _replace(case, LV2, "get_plugin_presets_cache", lambda name: LV2_PRESETS.get(name, {}))
     # the cache LV2_PRESETS stands for is never stale: nothing to regenerate (a test that rewrites it patches this)
     _replace(case, LV2, "refresh_plugin_presets_cache", lambda url, name: False)

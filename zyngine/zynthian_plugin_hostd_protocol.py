@@ -145,6 +145,32 @@ def no_unit():
 # compared with (verb); the grouping reasons a plan gives are the client's GroupingReason, written from plugin-hostd's domain.
 
 
+class instance_states:
+    """The states instance_info answers for an instance plugin-hostd holds bypassed, in no worker, while its plugin's
+    check runs or because the check refused it: the installed protocol file's instance_states, read once. A state the
+    engine branches on is asked by name with need(), which gives None, and logs it once, when the file does not
+    declare it."""
+
+    def __init__(self, directory=None):
+        directory, name = daemon_file(directory)
+        rows = read(name, directory)[0].get("instance_states") or ()
+        self.names = tuple(r["name"] for r in rows if isinstance(r, dict) and isinstance(r.get("name"), str))
+        self.missing = []
+
+    def need(self, name):
+        """The state as the file declares it, None (logged once) when it does not."""
+        if name in self.names:
+            return name
+        if name not in self.missing:
+            self.missing.append(name)
+            logging.error("plugin-hostd's protocol file declares no instance state %s: a held instance reads as down", name)
+        return None
+
+    def held(self, state):
+        """Whether a state instance_info answered is one of an instance no worker holds."""
+        return state in self.names
+
+
 def device_language():
     """The language the device runs in, as its locale names it (LC_ALL, LC_MESSAGES, LANG): ca for ca_ES.UTF-8, en
     for C, POSIX or none."""

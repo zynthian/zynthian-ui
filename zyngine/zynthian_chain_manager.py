@@ -23,6 +23,7 @@
 # ****************************************************************************
 
 import logging
+from time import sleep
 
 # Zynthian specific modules
 import zynautoconnect
@@ -33,8 +34,10 @@ from zyngine import zynthian_lv2
 from zyngine.zynthian_chain import *
 from zyngine.zynthian_engine_jalv import *
 from zyngine.zynthian_engine_pianoteq import *
+from zyngine.zynthian_plugin_hostd_catalogue import add_catalogue as plugin_hostd_catalogue, refusal_text
 from zyngine.zynthian_signal_manager import zynsigman
 from zyngine.zynthian_processor import zynthian_processor
+from zyngine.zynthian_controller import zynthian_controller
 from zyngine.zynthian_cc_feedback import zynthian_cc_feedback
 from zyngine import zynthian_state_manager
 from zyngui import zynthian_gui_config
@@ -83,7 +86,8 @@ engine2class = {
     "MX": zynthian_engine_alsa_mixer,
     "TP": zynthian_engine_tempo,
     "AM": zynthian_engine_audio2midi,
-    'CL': zynthian_engine_clippy
+    'CL': zynthian_engine_clippy,
+    'PH': zynthian_engine_plugin_hostd
 }
 
 CC_NAMES = {
@@ -151,6 +155,7 @@ class zynthian_chain_manager:
         self.zyngine_counter = 0  # Appended to engine names for uniqueness
         self.zyngines = {}  # Map of instantiated engines, indexed by engine code
         self.processors = {}  # Dictionary of processor objects indexed by UID
+        self.add_refusal = None  # why the engine refused the last add_processor, None when it did not
         self.active_chain = None  # Active chain object => This should NEVER be None!!!
         self.active_midi_chain = None # Chain currently receiving active MIDI input
         self._pinned_chains = 1 # Quantity of pinned chains (shown pinned to right edge of mixer in UI)
@@ -234,6 +239,8 @@ class zynthian_chain_manager:
             "ENGINE": zynthian_engine_audio2midi,
             "ENABLED": False
         }
+        # LV2 and CLAP plugins run by plugin-hostd
+        plugin_hostd_catalogue(cls.engine_info)
         # Look for an engine class for each one
         for key, info in cls.engine_info.items():
             try:
@@ -1136,9 +1143,10 @@ class zynthian_chain_manager:
         proc_id : Processor UID (Default: Use next available ID)
         eng_config: Extended configuration for the engine (optional)
         midi_autolearn: True to auto-learn MIDI-CC based controllers (i.e. False when creating from state)
-        Returns : processor object or None on failure
+        Returns : processor object or None on failure; add_refusal says why when the engine refused it
         """
 
+        self.add_refusal = None
         if chain_id is not None and chain_id not in self.chains:
             logging.error(f"Chain '{chain_id}' doesn't exist!")
             return None
@@ -1146,6 +1154,11 @@ class zynthian_chain_manager:
         if eng_code not in self.engine_info:
             if eng_code != 'None':
                 logging.error(f"Engine '{eng_code}' not found!")
+            return None
+        if self.engine_info[eng_code].get("NOT_WORKING"):
+            # It does not load (plugin-hostd is not installed, or it refused this plugin's add): say why, add nothing
+            info = self.engine_info[eng_code]
+            self.add_refusal = f"{info.get('NAME') or eng_code}: {info.get('NOT_WORKING_WHY') or info['NOT_WORKING']}"
             return None
         if proc_id is None:
             proc_id = self.get_available_processor_id()
@@ -1173,10 +1186,29 @@ class zynthian_chain_manager:
                 self.remove_processor(chain_id, chain.synth_slots[0][0])   # Cannot have multiple synth engines
             chain.insert_processor(processor, slot)
 
-        engine = self.start_engine(processor, eng_code, eng_config)
+        try:
+            engine = self.start_engine(processor, eng_code, eng_config)
+        except Exception as e:
+            # The engine refused the processor (plugin-hostd's add answered an error): say why, and undo the insert
+            processor.engine = None  # the engine never took it
+            info = self.engine_info[eng_code]
+            if getattr(e, "code", None) is not None:
+                why = refusal_text(getattr(e, "name", None), getattr(e, "meaning", None))
+                if getattr(e, "marks_plugin", True):
+                    # it does not load: the menu lists it as not working, with this cause, until the catalogue is made again
+                    # (a refusal the protocol declares transient, or the user's bar's own, leaves no mark: the error says)
+                    info.update(NOT_WORKING="does not load", NOT_WORKING_WHY=why)
+            else:
+                why = str(e)
+            self.add_refusal = f"{info.get('NAME') or eng_code}: {why}"
+            logging.error(f"Can't add processor '{eng_code}' to chain {chain_id}: {e}")
+            engine = None
         if not engine:
-            # Failed!! => Remove processor from list
-            del self.processors[proc_id]
+            # Failed!! => Remove processor from list, and from the chain it was inserted in
+            if chain_id is not None and processor in self.chains[chain_id].get_processors():
+                self.chains[chain_id].remove_processor(processor)
+            self.zyngines.pop(f"PH#{proc_id}", None)
+            self.processors.pop(proc_id, None)
             self.state_manager.end_busy("add_processor")
             return None
 
@@ -1580,6 +1612,10 @@ class zynthian_chain_manager:
             if eng_code[0:3] == "JV/":
                 eng_key = f"JV/{self.zyngine_counter}"
                 zyngine = zynthian_engine_class(eng_code, self.state_manager, False)
+            elif eng_code[0:3] == "PH/":
+                # One engine per processor, keyed by processor so a snapshot finds its state again
+                eng_key = f"PH#{processor.id}"
+                zyngine = zynthian_engine_class(eng_code, self.state_manager)
             elif eng_code in ("SF", "PD"):
                 eng_key = f"{eng_code}/{self.zyngine_counter}"
                 zyngine = zynthian_engine_class(self.state_manager)
@@ -1611,7 +1647,7 @@ class zynthian_chain_manager:
     def stop_unused_single_proc_engines(self):
         """Stop engines that need restart and are not used by any processors"""
         for eng_key in list(self.zyngines.keys()):
-            if not self.zyngines[eng_key].processors and (eng_key[0:3] == "JV/" or eng_key in self.single_processor_engines):
+            if not self.zyngines[eng_key].processors and (eng_key[0:3] in ("JV/", "PH#") or eng_key in self.single_processor_engines):
                 logging.debug(f"Stopping Unused Jalv Engine '{eng_key}'...")
                 self.state_manager.set_busy_details(f"stopping engine {self.zyngines[eng_key].get_name()}")
                 self.zyngines[eng_key].stop()
@@ -1710,6 +1746,7 @@ class zynthian_chain_manager:
         """
 
         self.state_manager.start_busy("set_chain_state", None, "loading chains")
+        dropped = []  # the refusals of the processors this restore could not add, which it leaves out
 
 
         if not merge:
@@ -1731,7 +1768,7 @@ class zynthian_chain_manager:
                         if proc_id == str(zynthian_state_manager.MAIN_MIXBUS_ID):
                             continue  # Do not replace main mixbus audio mixer processor
                         try:
-                            eng_config = engine_config[eng_code]
+                            eng_config = engine_config.get(f"PH#{proc_id}") or engine_config[eng_code]
                         except:
                             eng_config = None
                         # TODO: insert in correct slot, accounting for slot being relative to subchain type
@@ -1739,11 +1776,17 @@ class zynthian_chain_manager:
                         processor = self.add_processor(chain_id, eng_code, slot, proc_id=int(proc_id), eng_config=eng_config, midi_autolearn=False)
                         if processor:
                             slot = self.chains[chain_id].get_slot(processor)
+                        elif self.add_refusal:
+                            dropped.append(self.add_refusal)
                     slot += 1
             if "zctrls" in chain_state:
                 self.chains[chain_id].set_zctrls_state(chain_state["zctrls"])
         self.rebuild_optimisation_cache()
         self.state_manager.end_busy("set_chain_state")
+        if dropped:
+            logging.error("The snapshot was loaded without: " + "; ".join(dropped))
+            zynsigman.send_queued(zynsigman.S_GUI, zynsigman.SS_GUI_SHOW_MESSAGE,
+                                  message="Not loaded: " + "; ".join(dropped), timeout=8)
 
     def restore_presets(self):
         """Restore presets in active chain"""
