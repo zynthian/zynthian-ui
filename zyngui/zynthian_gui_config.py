@@ -596,6 +596,69 @@ color_status_play_seq = color_alt2
 color_status_error = color_error
 color_status_warn = color_warn
 
+# The knob's metal and the switch's pill, a look token each (docs/ui-look-vintage.md): the vintage look file sets
+# them (zynthian-sys config/ui-looks/vintage.sh); stock reads none. Unset is None: no default is filled in, and
+# `vintage` refuses a look file that leaves one unset.
+color_knob_face = os.environ.get('ZYNTHIAN_UI_COLOR_KNOB_FACE') or None
+color_knob_edge = os.environ.get('ZYNTHIAN_UI_COLOR_KNOB_EDGE') or None
+color_knob_cap_hi = os.environ.get('ZYNTHIAN_UI_COLOR_KNOB_CAP_HI') or None
+color_knob_knurl = os.environ.get('ZYNTHIAN_UI_COLOR_KNOB_KNURL') or None
+color_knob_pointer = os.environ.get('ZYNTHIAN_UI_COLOR_KNOB_POINTER') or None
+color_switch_track = os.environ.get('ZYNTHIAN_UI_COLOR_SWITCH_TRACK') or None
+color_switch_thumb = os.environ.get('ZYNTHIAN_UI_COLOR_SWITCH_THUMB') or None
+
+# The drawing's geometry, a look token each (docs/ui-look-vintage.md): ZYNTHIAN_UI_<name>, read as its type (a count
+# or a pixel width whole, the rest a number). The vintage look file sets them; stock reads none. Unset, empty or not a
+# finite number of its type is None: no default is filled in, and `vintage` refuses a look file that leaves one so.
+TK_GEOMETRY = (
+    ("KNOB_TRAVEL", float), ("KNOB_TICKS", int), ("KNOB_TICK_OUT", float), ("KNOB_TICK_IN", float), ("KNOB_TICK_WIDTH", float),
+    ("KNOB_RIM", float), ("KNOB_SHADE_DROP", float), ("KNOB_SHADE_ALPHA", int), ("KNOB_KNURL", float), ("KNOB_KNURL_LINES", int),
+    ("KNOB_CAP", float), ("KNOB_CAP_STEPS", int), ("KNOB_CAP_SHRINK", float), ("KNOB_CAP_FOCUS_X", float),
+    ("KNOB_CAP_FOCUS_Y", float), ("KNOB_POINTER_FROM", float), ("KNOB_POINTER_TO", float), ("KNOB_POINTER_WIDTH", float),
+    ("KNOB_POINTER_WALL", float), ("KNOB_POINTER_SHADE", float), ("KNOB_POINTER_LIGHT", float), ("KNOB_MARKER_GAP", int),
+    ("KNOB_MARKER_ARC", float), ("KNOB_MARKER_LINE", float),
+    ("SWITCH_HEIGHT", float), ("SWITCH_LENGTH", float), ("SWITCH_RAISE", float), ("SWITCH_THUMB_PAD", int),
+    ("SWITCH_TEXT_DROP", float),
+    ("SELECTOR_HEIGHT", float), ("SELECTOR_WIDTH", float), ("SELECTOR_RAISE", float), ("SELECTOR_CORNER", float),
+    ("SELECTOR_INSET", int), ("SELECTOR_TEXT_DROP", float),
+    ("DISPLAY_WIDTH", float), ("DISPLAY_HEIGHT", float), ("DISPLAY_GRID", int), ("DISPLAY_GRID_INK", float),
+    ("DISPLAY_INSET_OUTER", float), ("DISPLAY_INSET_INNER", float),
+    ("FRAME_WIDTH", int),
+)
+
+
+def _tk_number(text, kind):
+    """<text> as a finite <kind> (int or float), else None."""
+    try:
+        value = kind(text)
+    except (TypeError, ValueError):
+        return None
+    return value if value == value and abs(value) != float("inf") else None
+
+
+tk_geometry = {name: _tk_number(os.environ.get('ZYNTHIAN_UI_' + name), kind) for name, kind in TK_GEOMETRY}
+
+# Every token the Tk drawing reads: what a `vintage` look file must set
+TK_DRAWING_TOKENS = (("ZYNTHIAN_UI_COLOR_KNOB_FACE", "ZYNTHIAN_UI_COLOR_KNOB_EDGE", "ZYNTHIAN_UI_COLOR_KNOB_CAP_HI",
+                      "ZYNTHIAN_UI_COLOR_KNOB_KNURL", "ZYNTHIAN_UI_COLOR_KNOB_POINTER", "ZYNTHIAN_UI_COLOR_SWITCH_TRACK",
+                      "ZYNTHIAN_UI_COLOR_SWITCH_THUMB") + tuple('ZYNTHIAN_UI_' + name for name, _ in TK_GEOMETRY))
+tk_unset = [name for name, value in zip(TK_DRAWING_TOKENS, (color_knob_face, color_knob_edge, color_knob_cap_hi, color_knob_knurl,
+                                                             color_knob_pointer, color_switch_track, color_switch_thumb)
+                                         + tuple(tk_geometry[name] for name, _ in TK_GEOMETRY)) if value is None]
+
+# How the controller widgets are drawn (docs/ui-look-vintage.md): `stock` is the drawing Zynthian has always had;
+# `vintage` draws knobs, switches and selectors with Tk and PIL from the colours and the geometry above. A word that
+# names no look is said and draws stock, so the UI starts whatever the config says; so does a `vintage` look file short
+# of a token, said by name.
+ui_look = os.environ.get('ZYNTHIAN_UI_LOOK', "stock")
+if ui_look not in ("stock", "vintage"):
+    logging.warning("ZYNTHIAN_UI_LOOK='%s' names no look (stock, vintage): the controllers are drawn stock", ui_look)
+    ui_look = "stock"
+if ui_look == "vintage" and tk_unset:
+    logging.warning("ZYNTHIAN_UI_LOOK='vintage' needs %s: the controllers are drawn stock",
+                    ", ".join(tk_unset) + " (unset, or not a number of its type)")
+    ui_look = "stock"
+
 # ------------------------------------------------------------------------------
 # Font Family
 # ------------------------------------------------------------------------------
