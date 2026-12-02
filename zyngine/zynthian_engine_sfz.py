@@ -349,7 +349,7 @@ class zynthian_engine_sfz(zynthian_engine):
         with open(filename, "r", encoding="utf-8") as f:
             for line in f:
                 line = re.sub(r"//.*", "", line)
-                line = re.sub(r"/\*.*?\*/", "", line)
+                line = re.sub(r"/\\*.*?\\*/", "", line)
                 headers = re.findall(r"<[^>]+>", line)
                 used["headers"].update(headers)
                 matches = re.findall(r"([A-Za-z0-9_]+)\s*=", line)
