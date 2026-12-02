@@ -31,7 +31,8 @@ import logging
 import traceback
 from time import sleep
 #from datetime import datetime
-from threading import Thread
+from threading import Thread, Condition
+from collections import deque
 from subprocess import Popen, check_output, STDOUT, PIPE
 
 import zynautoconnect
@@ -246,6 +247,9 @@ class zynthian_engine_jalv_base(zynthian_engine):
                 if zctrl.get_ignore_engine_fb():
                     #logging.debug(f"Ignoring feedback value for {zctrl.symbol} from {self.name} => {val}")
                     pass
+                elif zctrl.is_trigger:
+                    # The echo of a firing or of its reset: nothing to show (it rests at its default)
+                    pass
                 else:
                     zctrl.set_value(val, False)
                 if zctrl.graph_path is None:
@@ -356,8 +360,40 @@ class zynthian_engine_jalv_base(zynthian_engine):
                 display_priority = info['display_priority']
                 if info['group_display_priority'] > 0:
                     display_priority += 1000000 * info['group_display_priority']
+                # Trigger (pprops:trigger) => fires a value, then the port is reset to its default (rest) value.
+                # A trigger whose range lies either side of its default (e.g. -1/0/+1) is a nudge: turning the
+                # knob up fires the maximum, down the minimum. Otherwise it is a one-shot that fires the maximum.
+                if info['is_trigger']:
+                    vmin = info['range']['min']
+                    vmax = info['range']['max']
+                    vdef = info['range']['default']
+                    if vdef is None or vdef < vmin or vdef > vmax:
+                        vdef = vmin
+                    if info['is_integer']:
+                        vmin, vmax, vdef = int(vmin), int(vmax), int(vdef)
+                    options = {
+                        'name': info['name'],
+                        'group_symbol': info['group_symbol'],
+                        'group_name': info['group_name'],
+                        'value': vdef,
+                        'value_default': vdef,
+                        'value_min': vmin,
+                        'value_max': vmax,
+                        'is_toggle': False,
+                        'is_trigger': True,
+                        'is_integer': info['is_integer'],
+                        'is_logarithmic': False,
+                        'is_path': False,
+                        'path_file_types': None,
+                        'not_on_gui': info['not_on_gui'],
+                        'display_priority': display_priority
+                    }
+                    if not vmin < vdef < vmax:
+                        options['labels'] = ['trig']
+                    zctrls[symbol] = zynthian_controller(self, symbol, options)
+
                 # If there is points info ...
-                if len(info['scale_points']) > 1:
+                elif len(info['scale_points']) > 1:
                     labels = []
                     values = []
                     for p in info['scale_points']:
@@ -463,26 +499,6 @@ class zynthian_engine_jalv_base(zynthian_engine):
                         'not_on_gui': info['not_on_gui'],
                         'display_priority': display_priority
                     })
-                elif info['is_trigger']:
-                    val = info['range']['min']
-                    zctrls[symbol] = zynthian_controller(self, symbol, {
-                        'name': info['name'],
-                        'group_symbol': info['group_symbol'],
-                        'group_name': info['group_name'],
-                        'value': val,
-                        'labels': ['trig'],
-                        'value_default': val,
-                        'value_min': info['range']['min'],
-                        'value_max': info['range']['max'],
-                        'is_toggle': False,
-                        'is_trigger': True,
-                        'is_integer': False,
-                        'is_logarithmic': False,
-                        'is_path': False,
-                        'path_file_types': None,
-                        'not_on_gui': info['not_on_gui'],
-                        'display_priority': display_priority
-                    })
                 elif info['is_path']:
                     zctrls[symbol] = zynthian_controller(self, symbol, {
                         'name': info['name'],
@@ -577,7 +593,80 @@ class zynthian_engine_jalv_base(zynthian_engine):
         zctrls.update(self.lv2_zctrl_dict)
         return zctrls
 
+    # ---------------------------------------------------------------------------
+    # Trigger ports
+    # ---------------------------------------------------------------------------
+
+    # Most firings waiting to be sent. More are dropped (a fast spin of a nudge knob must not lag behind)
+    TRIGGER_QUEUE_MAX = 32
+
+    def get_trigger_hold(self):
+        """Seconds to hold a fired trigger value, and then its rest value, before the next send.
+
+        jalv applies every control change received during a period at the start of the next one, so a value and
+        its reset sent in the same period would cancel out: the plugin would never see the trigger. Hold each
+        for two jack periods (plus a margin), so the plugin runs at least once with each of them.
+        """
+        try:
+            period = self.state_manager.jack_period
+        except:
+            period = None
+        if not period:
+            period = 1024 / 44100
+        return 2 * period + 0.005
+
+    def send_trigger_value(self, zctrl):
+        """Queue a trigger firing: the value is sent, held, then the port is reset to its rest value (LV2
+        pprops:trigger => the host resets the port to its default after the run that saw it)"""
+        rest = zctrl.get_trigger_rest()
+        if zctrl.value == rest:
+            # Not a firing (e.g. restoring state) => just set the rest value
+            self.send_controller_value_now(zctrl, rest)
+            return
+        if getattr(self, "trigger_cond", None) is None:
+            # (created here: the engine classes do not share one __init__)
+            self.trigger_queue = deque()
+            self.trigger_cond = Condition()
+            self.trigger_thread = None
+        with self.trigger_cond:
+            if len(self.trigger_queue) >= self.TRIGGER_QUEUE_MAX:
+                logging.debug(f"Trigger queue full, dropping '{zctrl.symbol}' => {zctrl.value}")
+                return
+            self.trigger_queue.append((zctrl, zctrl.value, rest))
+            if self.trigger_thread is None:
+                self.trigger_thread = Thread(target=self.trigger_thread_task, args=())
+                self.trigger_thread.name = f"jalv_trigger_{self.nickname}"
+                self.trigger_thread.daemon = True
+                self.trigger_thread.start()
+            self.trigger_cond.notify()
+
+    def trigger_thread_task(self):
+        while True:
+            with self.trigger_cond:
+                while not self.trigger_queue:
+                    # Exit when idle for a while (started again by the next firing)
+                    if not self.trigger_cond.wait(timeout=5.0) and not self.trigger_queue:
+                        self.trigger_thread = None
+                        return
+                zctrl, value, rest = self.trigger_queue.popleft()
+            try:
+                hold = self.get_trigger_hold()
+                self.send_controller_value_now(zctrl, value)
+                sleep(hold)
+                self.send_controller_value_now(zctrl, rest)
+                sleep(hold)
+            except Exception as e:
+                logging.error(f"Can't send trigger '{zctrl.symbol}' => {e}")
+
     def send_controller_value(self, zctrl):
+        if zctrl.is_trigger and not zctrl.midi_cc and not zctrl.is_path:
+            self.send_trigger_value(zctrl)
+        else:
+            self.send_controller_value_now(zctrl)
+
+    def send_controller_value_now(self, zctrl, value=None):
+        if value is None:
+            value = zctrl.value
         if zctrl.midi_cc:
             try:
                 lib_zyncore.zmop_send_ccontrol_change(zctrl.processor.chain.zmop_index,
@@ -596,7 +685,7 @@ class zynthian_engine_jalv_base(zynthian_engine):
                 #logging.debug(f"set {zctrl.graph_path} {val}")
                 self.proc_cmd(f"set {zctrl.graph_path} {val}")
             else:
-                self.proc_cmd("set %d %.6f" % (zctrl.graph_path, zctrl.value))
+                self.proc_cmd("set %d %.6f" % (zctrl.graph_path, value))
         else:
             if zctrl.is_path:
                 if zctrl.value:
@@ -607,7 +696,7 @@ class zynthian_engine_jalv_base(zynthian_engine):
                 #logging.debug(f"{zctrl.symbol}={val}")
                 self.proc_cmd(f"{zctrl.symbol}={val}")
             else:
-                self.proc_cmd("%s=%.6f" % (zctrl.symbol, zctrl.value))
+                self.proc_cmd("%s=%.6f" % (zctrl.symbol, value))
 
 
 # ------------------------------------------------------------------------------
@@ -888,6 +977,11 @@ class zynthian_engine_jalv(zynthian_engine_jalv_base):
         self.reset()
 
     def load_preset_info(self):
+        # The plugin may have rewritten its presets when jalv instantiated it => regenerate the cache if so
+        try:
+            zynthian_lv2.refresh_plugin_presets_cache(self.plugin_url, self.plugin_name)
+        except Exception as e:
+            logging.error(f"Can't refresh presets cache for '{self.plugin_name}' => {e}")
         self.preset_info = zynthian_lv2.get_plugin_presets_cache(self.plugin_name)
 
     def get_custom_gui_fpath(self):

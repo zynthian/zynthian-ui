@@ -81,7 +81,7 @@ class zynthian_controller:
         self.ticks = None  # List of discrete value ticks
         self.range_reversed = False  # Flag if ticks order is reversed
         self.is_toggle = False  # True if control is Boolean toggle
-        self.is_trigger = False  # True if control is one-shot trigger
+        self.is_trigger = False  # True if control is a trigger: it fires a value, then rests at its default (see get_trigger_rest)
         self.is_integer = True  # True if control is Integer
         self.is_logarithmic = False  # True if control uses logarithmic scale
         self.is_bypass = False  # True for the processor's bypass controller, if any. Shouldn't be more than one by processor.
@@ -397,7 +397,32 @@ class zynthian_controller:
     def get_value(self):
         return self.value
 
+    def get_trigger_rest(self):
+        """Value a trigger rests at between firings (its default, else its minimum)"""
+        if self.value_default is None or isinstance(self.value_default, str):
+            return self.value_min
+        return self.value_default
+
+    def is_nudge_trigger(self):
+        """True if the control is a bidirectional trigger (a nudge): its range lies either side of its rest value,
+        e.g. -1/0/+1. Turning it up fires value_max, turning it down fires value_min."""
+        if not self.is_trigger or self.value_min is None or self.value_max is None:
+            return False
+        try:
+            return self.value_min < self.get_trigger_rest() < self.value_max
+        except TypeError:
+            return False
+
     def nudge(self, val, send=True, fine=False):
+        if self.is_nudge_trigger():
+            # One firing per step, up or down (capped, so a fast spin does not queue a long burst)
+            if not val:
+                return False
+            target = self.value_max if val > 0 else self.value_min
+            for i in range(min(max(1, abs(int(val))), 8)):
+                self.set_value(target, send)
+            return True
+
         if self.is_path:
             logging.debug(f"OPEN FILE SELECTOR FOR TYPES: {self.path_file_types} ")
             zynsigman.send_queued(zynsigman.S_GUI, zynsigman.SS_GUI_SHOW_FILE_SELECTOR,
@@ -487,15 +512,21 @@ class zynthian_controller:
     def set_value(self, val, send=True):
         if self.readonly:
             return
+        if self.is_trigger:
+            # A trigger fires each time it is set to a value other than its rest value, then rests again.
+            # The engine is responsible for putting the target back to the rest value (see jalv engine).
+            rest = self.get_trigger_rest()
+            self._set_value(val)
+            if self.value != rest:
+                self.send_value(send)
+            self.value = rest
+            return
         old_val = self.value
         self._set_value(val)
         if old_val == self.value:
             return
         self.send_value(send)
-        if self.is_trigger:
-            self.value = self.value_min
-        else:
-            self.is_dirty = True
+        self.is_dirty = True
 
     def send_value(self, send=True):
         mval = None
@@ -622,7 +653,10 @@ class zynthian_controller:
         """
         state = {}
         try:
-            if full:
+            if self.is_trigger:
+                # A trigger has no value to keep: it rests at its default between firings
+                pass
+            elif full:
                 if math.isnan(self.value):
                     state['value'] = None
                 else:

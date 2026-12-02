@@ -921,7 +921,8 @@ class zynthian_processor:
                 try:
                     zctrl = self.controllers_dict[symbol]
                     reconfig = False
-                    if "value" in ctrl_state:
+                    # (a trigger has no state: restoring a value would fire it)
+                    if "value" in ctrl_state and not zctrl.is_trigger:
                         zctrl.set_value(ctrl_state["value"], True)
                     if "midi_cc_momentary_switch" in ctrl_state:
                         zctrl.midi_cc_momentary_switch = ctrl_state['midi_cc_momentary_switch']
