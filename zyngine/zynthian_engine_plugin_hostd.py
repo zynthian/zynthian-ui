@@ -124,6 +124,10 @@ RTA_HELP = {
     "both": "Show the output filled and the input as a line over it.",
     "delta": "Show the input and the output as lines, the gap coloured where the output is louder or quieter.",
 }
+RTA_DRAW_HELP = {
+    "bars": "Draw the spectrum as a bar per band.",
+    "line": "Draw the spectrum as a line joining the band levels.",
+}
 
 
 def compare_declaration():
@@ -1441,6 +1445,7 @@ class zynthian_engine_plugin_hostd(zynthian_engine):
         self.pending_state = None
         self.compare_doc = None  # the slots, rides the snapshot; see Compare below
         self.rta_word = "post"  # the spectrum's mode, the processor's, rides the snapshot; see The spectrum's mode below
+        self.rta_draw_word = panel_data.RTA_DRAWS[0]  # how the spectrum is drawn, kept the same way
         self.rta_offered = False  # the panel shows a spectrum (zynthian_widget_omx_panel): the options list the modes
         self.compare_ring = None  # the undo steps; as the console's journal, not saved
         self.compare_queue = []  # values to come back to, handed to omx-panel at the next step
@@ -2212,6 +2217,23 @@ class zynthian_engine_plugin_hostd(zynthian_engine):
         return [(w, f"{chr(0x2612) if w == self.rta_word else chr(0x2610)} Spectrum {w}", RTA_HELP[w])
                 for w in panel_data.RTA_CHOICES]
 
+    def rta_draw(self):
+        """How the panel draws the spectrum: one of RTA_DRAWS."""
+        return self.rta_draw_word
+
+    def choose_rta_draw(self, word):
+        """One of RTA_DRAWS' words; any other is refused."""
+        if word not in panel_data.RTA_DRAWS:
+            raise ValueError(f"no spectrum drawing {word!r}")
+        self.rta_draw_word = word
+
+    def rta_draw_options(self):
+        """The Draw rows of the processor's options, under the modes: [(word, title, help)], none when rta_options has none."""
+        if not self.rta_offered:
+            return []
+        return [(w, f"{chr(0x2612) if w == self.rta_draw_word else chr(0x2610)} Draw {w}", RTA_DRAW_HELP[w])
+                for w in panel_data.RTA_DRAWS]
+
     # ---- Presets ----
     # Every plugin shows the same two banks, whatever its format: Factory, the presets the
     # plugin ships, and User, the user's; plain names, sorted by name, the same save, rename and delete. The format is
@@ -2373,12 +2395,15 @@ class zynthian_engine_plugin_hostd(zynthian_engine):
     # ---- Snapshots: the plugin's own state through state_save and state_load ----
 
     def get_extended_config(self):
-        """What a snapshot keeps past the controllers: the plugin's state, the Compare slots and a chosen spectrum mode."""
+        """What a snapshot keeps past the controllers: the plugin's state, the Compare slots and a chosen spectrum mode
+        and drawing."""
         config = self.state_config()
         if self.compare_doc:
             config = {**(config or {"plugin": self.plugin_uri}), "compare": self.compare_doc}
         if self.rta_word != "post":
             config = {**(config or {"plugin": self.plugin_uri}), "rta": self.rta_word}
+        if self.rta_draw_word != panel_data.RTA_DRAWS[0]:
+            config = {**(config or {"plugin": self.plugin_uri}), "rta_draw": self.rta_draw_word}
         return config
 
     def state_config(self):
@@ -2406,6 +2431,8 @@ class zynthian_engine_plugin_hostd(zynthian_engine):
         self.compare_doc = xconfig.get("compare")
         if xconfig.get("rta") in panel_data.RTA_CHOICES:
             self.rta_word = xconfig["rta"]
+        if xconfig.get("rta_draw") in panel_data.RTA_DRAWS:
+            self.rta_draw_word = xconfig["rta_draw"]
         if "state" not in xconfig:
             return
         if self.instance is None:

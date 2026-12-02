@@ -140,6 +140,8 @@ class zynthian_gui_processor_options(zynthian_gui_selector_info):
             self.list_data.append((None, None, "> Spectrum"))
             for word, title, info in spectrum:
                 self.list_data.append((self.choose_rta, word, title, [info, "info.png"]))
+            for word, title, info in getattr(engine, "rta_draw_options", lambda: [])():
+                self.list_data.append((self.choose_rta_draw, word, title, [info, "info.png"]))
 
         self.list_data.append((None, None, "> Add to chain"))
         len_check = len(self.list_data)
@@ -201,6 +203,10 @@ class zynthian_gui_processor_options(zynthian_gui_selector_info):
 
     def choose_rta(self, word):
         self.processor.engine.choose_rta(word)
+        self.update_list()
+
+    def choose_rta_draw(self, word):
+        self.processor.engine.choose_rta_draw(word)
         self.update_list()
 
     def toggle_window(self):

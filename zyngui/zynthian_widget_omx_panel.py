@@ -272,6 +272,7 @@ class zynthian_widget_omx_panel(zynthian_widget_base):
         engine.rta_offered = False  # until a reader starts: the options list the modes of a panel that shows a spectrum
         if hasattr(engine, "rta"):  # the processor's mode, chosen in its options (zynthian_gui_processor_options)
             self.rta_mode, self.rta_delta = engine.rta()
+        self.follow_rta_draw()
         view = self.drawn
         window = panel_data.rta_window()
         if not view or not window:
@@ -344,6 +345,14 @@ class zynthian_widget_omx_panel(zynthian_widget_base):
         rta = getattr(self.processor.engine, "rta", None)
         if rta and self.shown and rta() != (self.rta_mode, self.rta_delta):
             self.start_spectrum()
+        self.follow_rta_draw()
+
+    def follow_rta_draw(self):
+        """The processor's drawing (bars or line), chosen in its options: the view draws the next frame so; the reader
+        goes on as it is, the bands are the same."""
+        draw = getattr(self.processor.engine, "rta_draw", None)
+        if draw and self.drawn and hasattr(self.drawn, "set_spectrum_draw"):
+            self.drawn.set_spectrum_draw(draw())
 
     def show(self):
         was = self.shown

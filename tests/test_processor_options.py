@@ -154,6 +154,26 @@ class processor_options_spectrum(unittest.TestCase):
         screen.update_list.assert_called_once_with()
         self.assertEqual(self.rows(engine)[1][1][2], "\u2612 Spectrum pre")
 
+    def test_the_draw_rows_follow_the_modes_and_one_is_chosen(self):
+        state = {"draw": "bars"}
+        engine = types.SimpleNamespace(
+            rta_options=lambda: [(w, "\u2610 Spectrum " + w, "") for w in ("post", "pre", "both", "delta")],
+            rta_draw_options=lambda: [(w, ("\u2612 " if w == state["draw"] else "\u2610 ") + "Draw " + w, "")
+                                      for w in ("bars", "line")],
+            choose_rta=mock.MagicMock(), choose_rta_draw=mock.MagicMock(side_effect=lambda w: state.update(draw=w)))
+        screen, _ = self.rows(engine)
+        titles = [row[2] for row in screen.filled]
+        at = titles.index("> Spectrum") + 5
+        draws = screen.filled[at:at + 2]
+        self.assertEqual([r[2] for r in draws], ["\u2612 Draw bars", "\u2610 Draw line"], "under the four modes")
+        screen.list_data = screen.filled
+        screen.select_action(screen.filled.index(draws[1]))
+        engine.choose_rta_draw.assert_called_once_with("line")
+        engine.choose_rta.assert_not_called()
+        screen.update_list.assert_called_once_with()
+        screen, _ = self.rows(engine)
+        self.assertIn("\u2612 Draw line", [row[2] for row in screen.filled])
+
     def test_no_spectrum_no_section(self):
         self.assertEqual(self.rows(types.SimpleNamespace(rta_options=lambda: []))[1], [])
         self.assertEqual(self.rows(types.SimpleNamespace())[1], [])

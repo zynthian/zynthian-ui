@@ -227,6 +227,9 @@ MODES = ("pre", "post", "both")
 # the four choices a user is offered, in the console's order, each the (mode, delta) the reader and the view take: the
 # delta is both, drawn as the gap (docs/plugin-panels.md, RTA)
 RTA_CHOICES = {"post": ("post", False), "pre": ("pre", False), "both": ("both", False), "delta": ("both", True)}
+# how the view draws the bands, the console's BARS and LINE (bars first, the default): a bar per band, or a line joining
+# the band levels; the reader gives log-spaced bands only, so a line joins those and is no full-FFT trace
+RTA_DRAWS = ("bars", "line")
 
 
 def rta_choice_word(mode, delta):

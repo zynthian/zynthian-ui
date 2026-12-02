@@ -1616,6 +1616,29 @@ class test_rta_mode(plugin_hostd_case):
         again = self.add(self.chain(), "PH/Big", xconfig=xconfig)
         self.assertEqual(again.engine.rta(), ("both", True))
 
+    def test_the_draw_rows_check_the_drawing_bars_by_default(self):
+        fake, proc = self.easy_plugin()
+        engine = proc.engine
+        self.assertEqual(engine.rta_draw_options(), [], "no spectrum shown, no Draw rows")
+        engine.rta_offered = True
+        self.assertEqual([t for _, t, _ in engine.rta_draw_options()], ["\u2612 Draw bars", "\u2610 Draw line"])
+        engine.choose_rta_draw("line")
+        self.assertEqual(engine.rta_draw(), "line")
+        self.assertEqual([t for _, t, _ in engine.rta_draw_options()], ["\u2610 Draw bars", "\u2612 Draw line"])
+        with self.assertRaises(ValueError):
+            engine.choose_rta_draw("dots")
+        self.assertEqual(engine.rta_draw(), "line")
+
+    def test_a_snapshot_keeps_the_drawing(self):
+        fake, proc = self.easy_plugin()
+        proc.engine.choose_rta_draw("line")
+        xconfig = json.loads(json.dumps(proc.engine.get_extended_config()))
+        self.assertEqual(xconfig["rta_draw"], "line")
+        self.assertNotIn("rta", xconfig, "the mode was never chosen: post, stored as nothing")
+        again = self.add(self.chain(), "PH/Big", xconfig=xconfig)
+        self.assertEqual(again.engine.rta_draw(), "line")
+        self.assertEqual(again.engine.rta(), ("post", False))
+
     def test_a_processor_that_never_chose_stores_nothing_for_it(self):
         fake, proc = self.easy_plugin()
         fake.verb_state_save = lambda directory: "resp -902"

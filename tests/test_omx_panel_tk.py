@@ -328,6 +328,60 @@ class ValuesMoveItems(TkPanelCase):
         self.assertEqual(fills, [boost, boost, flat, flat, cut, cut, flat, boost, cut, flat])
         self.assertNotEqual(boost, cut)
 
+    def shown(self, c, items):
+        return [c.items[i]["state"] for i in items]
+
+    def test_line_joins_the_band_levels_hides_the_bars_and_bars_come_back(self):
+        frame = {"hz": self.HZ, "post": ([-30.0] * 5 + [-60.0] * 5, [-20.0] * 10), "pre": None, "diff": None}
+        view, c = self.spectrum(frame, "post", False)
+        curve, inner = view.curves[0], view.curves[0]["inner"]
+        self.assertEqual(set(self.shown(c, curve["spectrum"])), {"normal"}, "bars by default")
+        self.assertEqual(set(self.shown(c, curve["spectrum_trace"])), {"hidden"})
+        view.set_spectrum_draw("line")
+        view.set_spectrum(0, frame, "post", False, (-90.0, 0.0, 10.0))
+        self.assertEqual(set(self.shown(c, curve["spectrum"])), {"hidden"}, "no bar in the line style")
+        segments = curve["spectrum_trace"]
+        self.assertEqual(len(segments), 9, "a segment between each two bands")
+        self.assertEqual(set(self.shown(c, segments)), {"normal"})
+        first, last = c.items[segments[0]]["coords"], c.items[segments[-1]]["coords"]
+        self.assertAlmostEqual(first[1], inner.y + inner.h - (60.0 / 90.0) * inner.h, msg="-30 dB at the first band")
+        self.assertAlmostEqual(last[3], inner.y + inner.h - (30.0 / 90.0) * inner.h, msg="-60 dB at the last band")
+        self.assertEqual(first[2:4], tuple(c.items[segments[1]]["coords"][0:2]), "the segments join")
+        self.assertEqual({c.items[s]["fill"] for s in segments}, {self.config.color_low_on}, "the bars' colour")
+        view.set_spectrum_draw("bars")
+        view.set_spectrum(0, frame, "post", False, (-90.0, 0.0, 10.0))
+        self.assertEqual(set(self.shown(c, curve["spectrum"])), {"normal"}, "and back")
+        self.assertEqual(set(self.shown(c, segments)), {"hidden"})
+        with self.assertRaises(ValueError):
+            view.set_spectrum_draw("dots")
+
+    def test_delta_as_a_line_runs_about_the_middle_flat_in_the_deadband(self):
+        frame = {"hz": self.HZ, "post": ([-30.0] * 10, [-20.0] * 10), "pre": ([-30.0] * 10, [-20.0] * 10),
+                 "diff": [6.0, 6.0, 0.5, -0.5, -6.0, -6.0, 0.0, 3.0, -3.0, 0.0]}
+        view, c = self.spectrum(frame, "both", True, deadband=1.0)
+        view.set_spectrum_draw("line")
+        view.set_spectrum(0, frame, "both", True, (-90.0, 0.0, 10.0))
+        curve, inner = view.curves[0], view.curves[0]["inner"]
+        middle = inner.y + inner.h / 2
+        ys = [c.items[s]["coords"][1] for s in curve["spectrum_trace"]] + [c.items[curve["spectrum_trace"][-1]]["coords"][3]]
+        self.assertLess(ys[0], middle, "a boost above the middle")
+        self.assertGreater(ys[4], middle, "a cut below")
+        self.assertEqual([ys[2], ys[3], ys[6], ys[9]], [middle] * 4, "flat within the deadband")
+        boost, cut = self.config.color_hl, self.config.color_info
+        fills = [c.items[s]["fill"] for s in curve["spectrum_trace"]]
+        self.assertEqual((fills[0], fills[4]), (boost, cut), "the bars' colours")
+
+    def test_both_as_a_line_keeps_the_input_as_the_thin_line(self):
+        frame = {"hz": self.HZ, "post": ([-30.0] * 10, [-20.0] * 10), "pre": ([-60.0] * 10, [-50.0] * 10), "diff": None}
+        view, c = self.spectrum(frame, "both", False)
+        view.set_spectrum_draw("line")
+        view.set_spectrum(0, frame, "both", False, (-90.0, 0.0, 10.0))
+        curve = view.curves[0]
+        self.assertEqual(c.items[curve["spectrum_line"]]["state"], "normal", "the input, its own colour")
+        self.assertEqual(set(self.shown(c, curve["spectrum_trace"])), {"normal"}, "the output, the line")
+        self.assertEqual(set(self.shown(c, curve["spectrum"])), {"hidden"})
+        self.assertNotEqual(c.items[curve["spectrum_line"]]["fill"], c.items[curve["spectrum_trace"][0]]["fill"])
+
     def test_a_transfer_curve_takes_no_spectrum(self):
         view, c, zctrls, _ = self.panel("omx-comp")
         self.assertFalse(view.set_spectrum(next(iter(view.curves)), None, "post", False, (-90.0, 0.0, 10.0)))
