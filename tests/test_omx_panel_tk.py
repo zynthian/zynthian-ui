@@ -347,7 +347,8 @@ class ValuesMoveItems(TkPanelCase):
         self.assertAlmostEqual(first[1], inner.y + inner.h - (60.0 / 90.0) * inner.h, msg="-30 dB at the first band")
         self.assertAlmostEqual(last[3], inner.y + inner.h - (30.0 / 90.0) * inner.h, msg="-60 dB at the last band")
         self.assertEqual(first[2:4], tuple(c.items[segments[1]]["coords"][0:2]), "the segments join")
-        self.assertEqual({c.items[s]["fill"] for s in segments}, {self.config.color_low_on}, "the bars' colour")
+        self.assertEqual({c.items[s]["fill"] for s in segments}, {self.config.color_tx_off}, "the text grey")
+        self.assertNotEqual(self.config.color_tx_off, c.items[curve["line"]]["fill"], "apart from the curve's colour")
         view.set_spectrum_draw("bars")
         view.set_spectrum(0, frame, "post", False, (-90.0, 0.0, 10.0))
         self.assertEqual(set(self.shown(c, curve["spectrum"])), {"normal"}, "and back")
@@ -380,7 +381,11 @@ class ValuesMoveItems(TkPanelCase):
         self.assertEqual(c.items[curve["spectrum_line"]]["state"], "normal", "the input, its own colour")
         self.assertEqual(set(self.shown(c, curve["spectrum_trace"])), {"normal"}, "the output, the line")
         self.assertEqual(set(self.shown(c, curve["spectrum"])), {"hidden"})
-        self.assertNotEqual(c.items[curve["spectrum_line"]]["fill"], c.items[curve["spectrum_trace"][0]]["fill"])
+        self.assertEqual(c.items[curve["spectrum_line"]].get("dash"), (4, 3), "the input dashed in the line style")
+        self.assertFalse(c.items[curve["spectrum_trace"][0]].get("dash"), "the output's trace solid")
+        view.set_spectrum_draw("bars")
+        view.set_spectrum(0, frame, "both", False, (-90.0, 0.0, 10.0))
+        self.assertFalse(c.items[curve["spectrum_line"]].get("dash"), "solid again over the bars")
 
     def test_a_transfer_curve_takes_no_spectrum(self):
         view, c, zctrls, _ = self.panel("omx-comp")

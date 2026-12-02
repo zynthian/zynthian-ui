@@ -535,8 +535,8 @@ class TkPanel:
             l, r = max(inner.x, l), min(inner.x + inner.w, r - 1)
             bottom = inner.y + inner.h if tap is None else inner.y + inner.h / 2
             self.c.coords(item, l, bottom, r, inner.y + inner.h - u * inner.h)
-            if tap is None:
-                colour = cfg.color_low_on
+            if tap is None:  # a bar in the bars' colour; the line style's trace in the text grey, apart from the red curve
+                colour = cfg.color_tx_off if as_line else cfg.color_low_on
             elif not math.isfinite(db) or abs(db) <= deadband:
                 colour = cfg.color_off  # within omx-dsp's deadband: no change
             else:
@@ -560,7 +560,8 @@ class TkPanel:
                 u = (min(db_max, max(db_min, db)) - db_min) / (db_max - db_min) if math.isfinite(db) else 0.0
                 points += [inner.x + (math.log10(f) - x0) / (x1 - x0) * inner.w, inner.y + inner.h - u * inner.h]
             self.c.coords(curve["spectrum_line"], *points)
-            self.c.itemconfig(curve["spectrum_line"], state="normal")
+            # in the line style the output's trace is the same grey: the input then runs dashed, so the two read apart
+            self.c.itemconfig(curve["spectrum_line"], state="normal", dash=(4, 3) if as_line else "")
             self.c.tag_raise(curve["spectrum_line"])
             self.c.tag_lower(curve["spectrum_line"], curve["line"])
         return True
