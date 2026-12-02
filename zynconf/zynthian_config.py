@@ -198,7 +198,7 @@ def load_config(set_env=True, fpath=None):
 
     # Load config varnames
     varnames = []
-    pattern = re.compile("^export ([^\s]*?)=")
+    pattern = re.compile(r"^export ([^\s]*?)=")
     for line in lines:
         res = pattern.match(line)
         if res:
@@ -210,7 +210,7 @@ def load_config(set_env=True, fpath=None):
 
     # Parse environment dump
     config = {}
-    pattern = re.compile("^([^=]*)=(.*)$")
+    pattern = re.compile(r"^([^=]*)=(.*)$")
     lines = env.split("\n")
     for line in lines:
         res = pattern.match(line)
@@ -239,21 +239,20 @@ def save_config(config, updsys=False, fpath=None):
     # Find and replace lines to update
     updated = []
     add_row = 0
-    pattern = re.compile("^export ([^\s]*?)=")
+    pattern = re.compile(r"^export ([^\s]*?)=")
     for i, line in enumerate(lines):
         res = pattern.match(line)
         if res:
             varname = res.group(1)
             if varname in config:
-                value = str(config[varname]).replace("\n", "\\n")
-                value = value.replace("\r", "")
+                value = str(config[varname]).replace("\n", "\\n").replace("\r", "")
                 os.environ[varname] = value
-                lines[i] = "export %s=\"%s\"\n" % (varname, value)
+                lines[i] = f"export {varname}=\"{value}\"\n"
                 updated.append(varname)
                 # logging.debug(lines[i])
 
         if line.startswith("# Directory Paths"):
-            add_row = i-1
+            add_row = i - 1
 
     if add_row == 0:
         add_row = len(lines)
@@ -264,7 +263,7 @@ def save_config(config, updsys=False, fpath=None):
         value = str(config[varname]).replace("\n", "\\n")
         value = value.replace("\r", "")
         os.environ[varname] = value
-        lines.insert(add_row, "export %s=\"%s\"\n" % (varname, value))
+        lines.insert(add_row, f"export {varname}=\"{value}\"\n")
         # logging.info(lines[add_row])
 
     # Write updated config file
@@ -285,7 +284,7 @@ def load_plain_envars(fpath, set_env=True):
 
     # Parse plain envar assignment with or without export prefix
     config = {}
-    pattern = re.compile("^([^#]*?)=(.*)")
+    pattern = re.compile(r"^([^#]*?)=(.*)")
     for line in lines:
         res = pattern.match(line)
         if res:
@@ -311,7 +310,7 @@ def update_sys():
         os.environ['ZYNTHIAN_FLAG_MASTER'] = "NONE"
         check_output([os.environ.get('ZYNTHIAN_SYS_DIR') + "/scripts/update_zynthian_sys.sh"])
     except Exception as e:
-        logging.error("Updating Sytem Config: %s" % e)
+        logging.error(f"Updating Sytem Config: {e}")
 
 # -------------------------------------------------------------------------------
 # MIDI Config
@@ -438,8 +437,7 @@ def get_wifi_list():
 def get_nwdev_all_status(devname):
     status = {}
     try:
-        rows = check_output(
-            ["nmcli", "--terse", "dev", "show", devname], encoding='utf-8').split("\n")
+        rows = check_output(["nmcli", "--terse", "dev", "show", devname], encoding='utf-8').split("\n")
         for row in rows:
             parts = row.split(":", 2)
             if len(parts) > 1:
@@ -498,7 +496,7 @@ def get_netinfo(exclude_down=True):
 def network_info():
     logging.info("NETWORK INFO")
     res = {
-        "Link-Local Name": ["{}.local".format(os.uname().nodename), "SUCCESS"]
+        "Link-Local Name": [f"{os.uname().nodename}.local", "SUCCESS"]
     }
     for ifc, snic in get_netinfo().items():
         if snic.family == socket.AF_INET and snic.address:
@@ -540,7 +538,7 @@ def is_service_active(service):
     try:
         result = check_output(["systemctl", "is-active", service]).decode('utf-8', 'ignore')
     except Exception as e:
-        result = "ERROR: %s" % e
+        result = f"ERROR: {e}"
     # loggin.debug("Is service "+str(service)+" active? => "+str(result))
     if result.strip() == 'active':
         return True
