@@ -1099,6 +1099,31 @@ def get_plugin_presets(plugin_name):
     return get_plugin_presets_cache(plugin_name)
 
 
+def refresh_plugin_presets_cache(plugin_url, plugin_name):
+    """Regenerate a plugin's presets cache if any of its RDF data files (e.g. presets.ttl) is newer than the cache.
+    A plugin may rewrite its own presets when it is instantiated (e.g. banks following the content it finds), and that
+    changes no LV2_PATH folder, so check_lv2_changes() doesn't see it. Cheap when nothing changed (a few stat calls).
+    Returns True if the cache was regenerated."""
+    if world is None:
+        init_lilv()
+    try:
+        plugin = world.get_all_plugins()[plugin_url]
+    except Exception:
+        return False
+    try:
+        cache_mtime = os.stat(_get_plugin_preset_cache_fpath(plugin_name)).st_mtime_ns
+    except OSError:
+        cache_mtime = None
+    if cache_mtime is not None:
+        newer = [fpath for fpath, mtime, size in get_plugin_data_signature(plugin) if mtime is not None and mtime > cache_mtime]
+        if not newer:
+            return False
+        logging.info(f"LV2 data of '{plugin_name}' changed ({', '.join(newer)}) => regenerating its presets cache")
+    # Reload LV2 data, as lilv keeps the data it has already parsed
+    init_lilv()
+    return generate_plugin_presets_cache(plugin_url, False) is not None
+
+
 def save_plugin_presets_cache(plugin_name, presets_info):
     # Dump json to file
     fpath_cache = _get_plugin_preset_cache_fpath(plugin_name)
