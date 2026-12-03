@@ -226,13 +226,47 @@ def test_ui_reserved_channels_are_captured_but_not_routed(chain0, lib):
 
 
 # --- system messages -------------------------------------------------------------------------------------
-def test_sysex_is_ignored_unless_input_has_system_flag_and_output_allows_it(chain0, lib):
-    sysex = [0xF0, 0x7E, 0x7F, 0x06, 0x01, 0xF7]
+SYSEX = [0xF0, 0x7E, 0x7F, 0x06, 0x01, 0xF7]
+
+
+def test_sysex_is_not_sent_to_chains_by_default(chain0, lib):
+    assert lib.zmip_get_flag_sysex(0) == 0
+    assert chain0.send(SYSEX) == {}
+
+
+def test_sysex_reaches_chain_when_enabled_on_the_input(chain0, lib):
+    lib.zmip_set_flag_sysex(0, 1)
+    assert lib.zmip_get_flag_sysex(0) == 1
+    assert chain0.send(SYSEX) == {"ch0": [bytes(SYSEX)]}
+    # The output's own drop flag still wins
     lib.zmop_set_flag_dropsysex(0, 1)
-    assert chain0.send(sysex) == {}
-    lib.zmop_set_flag_dropsysex(0, 0)
-    out = chain0.send(sysex)
-    assert out == {"ch0": [bytes(sysex)]}
+    assert chain0.send(SYSEX) == {}
+
+
+def test_sysex_longer_than_a_short_message_is_passed_whole(chain0, lib):
+    lib.zmip_set_flag_sysex(0, 1)
+    sysex = [0xF0, 0x44] + [i & 0x7F for i in range(700)] + [0xF7]
+    assert chain0.send(sysex) == {"ch0": [bytes(sysex)]}
+
+
+def test_sysex_in_multitimbral_mode_goes_to_all_routed_chains(router, lib):
+    router.listen("ch0", "ch1")
+    lib.zmip_set_flag_active_chain(0, 0)
+    lib.zmop_set_midi_chan(0, 3)
+    lib.zmop_set_midi_chan(1, 5)
+    lib.zmip_set_flag_sysex(0, 1)
+    assert router.send(SYSEX) == {"ch0": [bytes(SYSEX)], "ch1": [bytes(SYSEX)]}
+
+
+def test_sysex_in_active_chain_mode_goes_to_the_active_chain_only(router, lib):
+    router.listen("ch0", "ch1")
+    lib.zmop_set_midi_chan(0, 3)
+    lib.zmop_set_midi_chan(1, 5)
+    lib.zmip_set_flag_sysex(0, 1)
+    lib.set_active_chain(1)
+    assert router.send(SYSEX) == {"ch1": [bytes(SYSEX)]}
+    lib.set_active_chain(0)
+    assert router.send(SYSEX) == {"ch0": [bytes(SYSEX)]}
 
 
 # --- direct send (used by the Python side to inject MIDI) -------------------------------------------------
