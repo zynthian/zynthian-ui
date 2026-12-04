@@ -29,6 +29,11 @@ if [ $# -ge 1 ]; then
     BUILD_TYPE=$1
 fi
 
+# Use the library prebuilt by CI for exactly these sources if there is one (see ../prebuilt.sh)
+source "$DIR/../prebuilt.sh"
+zynlibs_prebuilt_install "$DIR" "$BUILD_TYPE" && exit 0
+rm -f "$DIR/build/.prebuilt"
+
 pushd $DIR
 	if [ ! -d build ]; then
 		mkdir build
