@@ -202,6 +202,9 @@ class zynthian_controller:
             self.midi_chan = options['midi_chan']
         if 'midi_cc' in options:
             self.midi_cc = options['midi_cc']
+            # A predefined CC binding (e.g. modulation wheel) is a standard absolute controller: don't detect mode
+            if self.midi_cc is not None and 'midi_cc_mode' not in options and self.midi_cc_mode == -1:
+                self.midi_cc_mode = 0
         if 'midi_autolearn' in options:
             self.midi_autolearn = options['midi_autolearn']
         if 'osc_path' in options:
@@ -672,7 +675,7 @@ class zynthian_controller:
             state['midi_cc_val2'] = self.midi_cc_val2
         if self.midi_cc_momentary_switch:
             state['midi_cc_momentary_switch'] = self.midi_cc_momentary_switch
-        if self.midi_cc_mode != -1:
+        if self.midi_cc_mode != self.get_midi_cc_mode_default():
             state['midi_cc_mode'] = self.midi_cc_mode
         if self.midi_cc_debounce:
             state['midi_cc_debounce'] = self.midi_cc_debounce
@@ -765,6 +768,12 @@ class zynthian_controller:
                 return
 
             self.set_value(value, send)
+
+    def get_midi_cc_mode_default(self):
+        """Get default CC mode: absolute for predefined CC bindings, else unknown (detect)"""
+        if self.midi_cc is None:
+            return -1
+        return 0
 
     def midi_cc_mode_reset(self):
         self.midi_cc_mode = -1
