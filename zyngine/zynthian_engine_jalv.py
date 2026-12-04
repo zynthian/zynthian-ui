@@ -33,6 +33,7 @@ from time import sleep
 #from datetime import datetime
 from threading import Thread, Condition
 from collections import deque
+from time import monotonic
 from subprocess import Popen, check_output, STDOUT, PIPE
 
 import zynautoconnect
@@ -48,6 +49,8 @@ from zyngine.ctrlinfo import *
 # ------------------------------------------------------------------------------
 
 class zynthian_engine_jalv_base(zynthian_engine):
+
+    dyn_range_ctrls = {}  # Controllers with a dynamic range: their <sym>_set trigger controllers, indexed by symbol (see dyn_range_init)
 
     # ----------------------------------------------------------------------------
     # Initialization
@@ -112,10 +115,13 @@ class zynthian_engine_jalv_base(zynthian_engine):
 
         # Generate LV2-Plugin Controllers
         self.lv2_monitors_dict = {}
+        self.dyn_range_ctrls = {}
         self.lv2_zctrl_dict = self.get_lv2_controllers_dict()
+        self.dyn_range_find()
         self.generate_ctrl_screens(self.lv2_zctrl_dict)
 
         # Instance jalv host with the plugin URI
+        self.dyn_range_command()
         output = self.start()
         # Get Plugin & Jack names from Jalv starting text ...
         if output:
@@ -276,6 +282,8 @@ class zynthian_engine_jalv_base(zynthian_engine):
             #logging.debug(f"#MON> {symparts[1]} ({symparts[0]}) = {val}")
             try:
                 self.lv2_monitors_dict[symparts[1]] = val
+                if self.dyn_range_ctrls:
+                    self.dyn_range_monitor(symparts[1])
             except Exception as e:
                 # TODO This shouldn't happen when property parameters are fully implemented
                 logging.warning(f"Unknown monitor when parsing jalv output => {line}")
@@ -615,11 +623,18 @@ class zynthian_engine_jalv_base(zynthian_engine):
             period = 1024 / 44100
         return 2 * period + 0.005
 
-    def send_trigger_value(self, zctrl):
+    def send_trigger_value(self, zctrl, value=None, coalesce=False):
         """Queue a trigger firing: the value is sent, held, then the port is reset to its rest value (LV2
-        pprops:trigger => the host resets the port to its default after the run that saw it)"""
+        pprops:trigger => the host resets the port to its default after the run that saw it)
+
+        zctrl : Trigger controller
+        value : Value to fire (default: the controller's value)
+        coalesce : True to replace a firing of the same controller still waiting (only the last value matters)
+        """
         rest = zctrl.get_trigger_rest()
-        if zctrl.value == rest:
+        if value is None:
+            value = zctrl.value
+        if value == rest:
             # Not a firing (e.g. restoring state) => just set the rest value
             self.send_controller_value_now(zctrl, rest)
             return
@@ -629,10 +644,15 @@ class zynthian_engine_jalv_base(zynthian_engine):
             self.trigger_cond = Condition()
             self.trigger_thread = None
         with self.trigger_cond:
+            if coalesce:
+                for i, item in enumerate(self.trigger_queue):
+                    if item[0] is zctrl:
+                        self.trigger_queue[i] = (zctrl, value, rest)
+                        return
             if len(self.trigger_queue) >= self.TRIGGER_QUEUE_MAX:
-                logging.debug(f"Trigger queue full, dropping '{zctrl.symbol}' => {zctrl.value}")
+                logging.debug(f"Trigger queue full, dropping '{zctrl.symbol}' => {value}")
                 return
-            self.trigger_queue.append((zctrl, zctrl.value, rest))
+            self.trigger_queue.append((zctrl, value, rest))
             if self.trigger_thread is None:
                 self.trigger_thread = Thread(target=self.trigger_thread_task, args=())
                 self.trigger_thread.name = f"jalv_trigger_{self.nickname}"
@@ -658,7 +678,71 @@ class zynthian_engine_jalv_base(zynthian_engine):
             except Exception as e:
                 logging.error(f"Can't send trigger '{zctrl.symbol}' => {e}")
 
+    # ---------------------------------------------------------------------------
+    # Dynamic range: a plugin that tells the host what a control port does now
+    # ---------------------------------------------------------------------------
+    #
+    # LV2 control ports have a fixed range. A plugin whose control changes meaning (FM1Player: an endless knob of a
+    # firmware, turning a parameter of the screen showing now, or a menu) can say what it does now with ports named
+    # after it, for a control input <sym>:
+    #   <sym>_val, <sym>_min, <sym>_max   control outputs: its value and range now (min == max: none, see below)
+    #   <sym>_set                         a trigger input (pprops:trigger, resting below any range): sets the value
+    # While there is a range, the controller of <sym> has it (absolute: the GUI encoders, MIDI CC and its feedback
+    # follow the real value), and its changes are sent through <sym>_set. Without one, <sym> is what the plugin
+    # declares (FM1Player: a nudge, -1 / 0 / +1). jalv -p prints the outputs (#MON>) when they change: no polling.
+
+    DYN_RANGE_HOLD = 0.5  # Seconds a value sent is kept, before the plugin's own value is shown again
+
+    def dyn_range_find(self):
+        """Find the controllers with a dynamic range (before the controller screens are made: their <sym>_set
+        triggers are not shown, the controller of <sym> stands for them)"""
+        self.dyn_range_ctrls = {}
+        for symbol, zctrl in self.lv2_zctrl_dict.items():
+            set_zctrl = self.lv2_zctrl_dict.get(symbol + "_set")
+            if set_zctrl is not None and set_zctrl.is_trigger and not zctrl.is_path:
+                self.dyn_range_ctrls[symbol] = set_zctrl
+                set_zctrl.not_on_gui = True
+                zctrl.dyn_range_hold = 0
+
+    def dyn_range_command(self):
+        """Have jalv print the outputs when they change (-p), if there are controllers with a dynamic range"""
+        if self.dyn_range_ctrls:
+            logging.info(f"Dynamic range controllers in {self.jackname}: {list(self.dyn_range_ctrls)}")
+            if "-p" not in self.command:
+                self.command.insert(1, "-p")
+        elif "-p" in self.command:
+            self.command.remove("-p")
+
+    def dyn_range_monitor(self, msymbol):
+        """A monitor value has been received: update the controller it describes"""
+        symbol, _, suffix = msymbol.rpartition("_")
+        if suffix not in ("val", "min", "max") or symbol not in self.dyn_range_ctrls:
+            return
+        try:
+            vmin = self.lv2_monitors_dict[symbol + "_min"]
+            vmax = self.lv2_monitors_dict[symbol + "_max"]
+            val = self.lv2_monitors_dict[symbol + "_val"]
+        except KeyError:
+            return
+        zctrl = self.lv2_zctrl_dict[symbol]
+        if vmax > vmin:
+            if not zctrl.engine_range or zctrl.value_min != vmin or zctrl.value_max != vmax:
+                logging.debug(f"Dynamic range '{symbol}' => {vmin}..{vmax} = {val}")
+                zctrl.set_engine_range(vmin, vmax, val)
+                zctrl.dyn_range_hold = 0
+            elif val != zctrl.value and monotonic() > zctrl.dyn_range_hold:
+                # The plugin's own change (its panel, a preset ...): show it, and send it to the devices bound to it
+                zctrl.set_value(val, False)
+        elif zctrl.engine_range:
+            logging.debug(f"Dynamic range '{symbol}' => none")
+            zctrl.set_engine_range(None, None, None)
+
     def send_controller_value(self, zctrl):
+        if zctrl.engine_range and zctrl.symbol in self.dyn_range_ctrls:
+            # An absolute value, through the plugin's <sym>_set trigger (only the last of a fast turn matters)
+            zctrl.dyn_range_hold = monotonic() + self.DYN_RANGE_HOLD
+            self.send_trigger_value(self.dyn_range_ctrls[zctrl.symbol], round(zctrl.value), coalesce=True)
+            return
         if zctrl.is_trigger and not zctrl.midi_cc and not zctrl.is_path:
             self.send_trigger_value(zctrl)
         else:
@@ -956,12 +1040,14 @@ class zynthian_engine_jalv(zynthian_engine_jalv_base):
             # Generate LV2-Plugin Controllers
             self.lv2_monitors_dict = {}
             self.lv2_zctrl_dict = self.get_lv2_controllers_dict()
+            self.dyn_range_find()
             self.generate_ctrl_screens(self.lv2_zctrl_dict)
 
             # Look for a custom GUI
             self.custom_gui_fpath = self.get_custom_gui_fpath()
 
             # Instance jalv host with the plugin URI
+            self.dyn_range_command()
             output = self.start()
             # Get Plugin & Jack names from Jalv starting text ...
             if output:
