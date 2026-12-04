@@ -2052,6 +2052,7 @@ class zynthian_state_manager:
                     routed_chains.append(ch)
             mcstate[uid] = {
                 "zmip_input_mode": bool(lib_zyncore.zmip_get_flag_active_chain(izmip)),
+                "zmip_sysex": bool(lib_zyncore.zmip_get_flag_sysex(izmip)),
                 #"zmip_system": bool(lib_zyncore.zmip_get_flag_system(izmip)),
                 #"zmip_system_rt": bool(lib_zyncore.zmip_get_flag_system_rt(izmip)),
                 "disable_ctrldev": self.ctrldev_manager.get_disabled_driver(uid),
@@ -2145,6 +2146,8 @@ class zynthian_state_manager:
                         lib_zyncore.zmip_set_flag_active_chain(izmip, bool(state["zmip_input_mode"]))
                     except:
                         pass
+                    # Snapshots without this key predate the option => SysEx disabled
+                    lib_zyncore.zmip_set_flag_sysex(izmip, bool(state.get("zmip_sysex", False)))
                     """
                     try:
                         lib_zyncore.zmip_set_flag_system(izmip, bool(state["zmip_system"]))

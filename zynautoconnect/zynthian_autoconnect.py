@@ -414,10 +414,11 @@ def update_midi_in_dev_mode_all():
 
 
 def reset_midi_in_dev_all():
-    """Set all MIDI input devices to Active Chain mode and route to all chains (except the audio to MIDI converter)"""
+    """Set all MIDI input devices to Active Chain mode, SysEx disabled and route to all chains (except the audio to MIDI converter)"""
 
     for zmip in range(len(devices_in_mode)):
         lib_zyncore.zmip_set_flag_active_chain(zmip, 1)
+        lib_zyncore.zmip_set_flag_sysex(zmip, 0)
         devices_in_mode[zmip] = 1
         route = 0 if is_audio2midi_zmip(zmip) else 1
         for zmop in range(16):
