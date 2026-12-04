@@ -313,14 +313,16 @@ class zynthian_state_manager:
             self.zynseq.reset()
         if chains:
             zynautoconnect.pause()
-            self.chain_manager.remove_all_chains(True)
-            self.reset_zs3()
-            self.zynmixer_chan.reset()
-            self.zynmixer_bus.reset()
-            self.reload_midi_config()
-            zynautoconnect.request_midi_connect(True)
-            zynautoconnect.request_audio_connect(True)
-            zynautoconnect.resume()
+            try:
+                self.chain_manager.remove_all_chains(True)
+                self.reset_zs3()
+                self.zynmixer_chan.reset()
+                self.zynmixer_bus.reset()
+                self.reload_midi_config()
+                zynautoconnect.request_midi_connect(True)
+                zynautoconnect.request_audio_connect(True)
+            finally:
+                zynautoconnect.resume()
             self.chain_manager.chains[0]
         self.mute(False)
 
@@ -328,23 +330,29 @@ class zynthian_state_manager:
         """Remove ALL Chains & Sequences."""
 
         self.start_busy("clean all", "cleaning all...")
-        self.clean(chains=True, zynseq=True)
-        self.last_snapshot_fpath = ""
-        self.end_busy("clean all")
+        try:
+            self.clean(chains=True, zynseq=True)
+            self.last_snapshot_fpath = ""
+        finally:
+            self.end_busy("clean all")
 
     def clean_chains(self):
         """Remove ALL chains while keeping sequences."""
 
         self.start_busy("clean chains", "cleaning chains...")
-        self.clean(chains=True, zynseq=False)
-        self.end_busy("clean chains")
+        try:
+            self.clean(chains=True, zynseq=False)
+        finally:
+            self.end_busy("clean chains")
 
     def clean_sequences(self):
         """Remove ALL sequences while keeping chains."""
 
         self.start_busy("clean sequences", "cleaning sequences...")
-        self.clean(chains=False, zynseq=True)
-        self.end_busy("clean sequences")
+        try:
+            self.clean(chains=False, zynseq=True)
+        finally:
+            self.end_busy("clean sequences")
 
     def mute(self, mute=True, wait=0.01):
         self.main_mixbus_proc.controllers_dict["mute"].set_value(mute)

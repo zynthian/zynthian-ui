@@ -423,6 +423,14 @@ class zynthian_chain_manager:
         if chain_id not in self.chains:
             return False
         self.state_manager.start_busy("remove_chain", "Removing Chain")
+        try:
+            return self._remove_chain(chain_id, stop_engines, fast_refresh)
+        finally:
+            self.state_manager.end_busy("remove_chain")
+
+    def _remove_chain(self, chain_id, stop_engines, fast_refresh):
+        """remove_chain() body: the caller manages the busy state"""
+
         chain_pos = self.get_chain_index(chain_id)
         # List of associated chains that shold be removed simultaneously
         chains_to_remove = [chain_id]
@@ -497,7 +505,6 @@ class zynthian_chain_manager:
         if fast_refresh:
             zynsigman.send_queued(zynsigman.S_CHAIN_MAN, zynsigman.SS_REMOVE_CHAIN)
 
-        self.state_manager.end_busy("remove_chain")
         return True
 
     def remove_all_chains(self, stop_engines=True):

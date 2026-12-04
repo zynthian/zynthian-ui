@@ -706,6 +706,14 @@ def update_hw_midi_ports(force=False):
     # Get Mutex Lock
     if not acquire_lock():
         return
+    try:
+        return _update_hw_midi_ports(force)
+    finally:
+        release_lock()
+
+
+def _update_hw_midi_ports(force):
+    """update_hw_midi_ports() body: the caller holds the mutex lock"""
 
     global hw_midi_src_ports, hw_midi_dst_ports
 
@@ -752,9 +760,14 @@ def update_hw_midi_ports(force=False):
             update = True
         else:
             fingerprint.remove(port)
+            # A port re-registered quickly (e.g. its client restarted within one
+            # autoconnect cycle) may reuse the JACK port slot, so it compares equal
+            # to the old port but has lost its aliases: set them again.
+            if len(port.aliases) < 2:
+                update_midi_port_aliases(port)
+                update = True
     update |= len(fingerprint) != 0
 
-    release_lock()
     return update
 
 
@@ -764,6 +777,14 @@ def midi_autoconnect():
     # Get Mutex Lock
     if not acquire_lock():
         return
+    try:
+        _midi_autoconnect()
+    finally:
+        release_lock()
+
+
+def _midi_autoconnect():
+    """midi_autoconnect() body: the caller holds the mutex lock"""
 
     global deferred_midi_connect
     deferred_midi_connect = False
@@ -800,7 +821,7 @@ def midi_autoconnect():
             busy_idevs.append(devnum)
 
             # Enable external MIDI-clock sync for the configured device
-            if ext_clock_device_name and devices_in[devnum].aliases[0] == ext_clock_device_name:
+            if ext_clock_device_name and devices_in[devnum].aliases and devices_in[devnum].aliases[0] == ext_clock_device_name:
                 ext_clock_zmip = devnum
 
             # Try to connect ctrldev driver's RT MIDI processor between input device and zmip
@@ -963,7 +984,7 @@ def midi_autoconnect():
         if idev >= max_num_devs:
             break
         if port:
-            if port.aliases[0] in zynseq_input_exclude_ports:
+            if port.aliases and port.aliases[0] in zynseq_input_exclude_ports:
                 lib_zyncore.zmop_set_route_from(state_manager.get_zmop_step_index(), idev, 0)
             else:
                 lib_zyncore.zmop_set_route_from(state_manager.get_zmop_step_index(), idev, 1)
@@ -985,7 +1006,7 @@ def midi_autoconnect():
     # Connect MIDI clock output to selected MIDI output devices
     if midi_clock_output_ports:
         for idev, port in enumerate(devices_out):
-            if port and port.aliases[0] in midi_clock_output_ports:
+            if port and port.aliases and port.aliases[0] in midi_clock_output_ports:
                 try:
                     required_routes[port.name].add("zynseq:clock")
                 except:
@@ -1114,14 +1135,19 @@ def midi_autoconnect():
     # Only the converter outputs routed to chains are analysed
     state_manager.update_audio2midi_outputs()
 
-    # Release Mutex Lock
-    release_lock()
-
 
 def audio_autoconnect():
     # Get Mutex Lock
     if not acquire_lock():
         return
+    try:
+        _audio_autoconnect()
+    finally:
+        release_lock()
+
+
+def _audio_autoconnect():
+    """audio_autoconnect() body: the caller holds the mutex lock"""
 
     global deferred_audio_connect
     deferred_audio_connect = False
@@ -1279,9 +1305,6 @@ def audio_autoconnect():
                 zyn_routed_audio[dst].append(src.name)
             except:
                 pass
-
-    # Release Mutex Lock
-    release_lock()
 
 
 def get_hw_audio_dst_ports():
