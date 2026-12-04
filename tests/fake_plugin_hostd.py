@@ -57,7 +57,7 @@ class fake_plugin_hostd:
 
     def __init__(self, port, journal=None, descriptors=None, mod_host=False, planner=False, grouping=False,
                  group_max=8, verdicts=None, estimator=False, hello=False, bulk=False, stale_tags=False,
-                 hello_reply="resp -902", panels=None):
+                 hello_reply="resp -902", panels=None, placement=True):
         self.port = port
         self.journal = journal
         self.descriptors = descriptors or {}
@@ -73,6 +73,8 @@ class fake_plugin_hostd:
         self.windows = set()  # instances whose own window is shown
         self.chains = {}  # chain => tuple of instances
         self.planner = planner  # answer plan, plan_get and plan_clear; else -902 like plugin-hostd 0.12
+        self.placed = {}  # instance => the placement an add with place= or a place gave it
+        self.placement = placement  # plugin-hostd 0.23.4's add place= and place; False answers as 0.22.5 does
         self.grouping = grouping  # the setting: whether a plan moves anything
         self.group_max = group_max
         self.estimator = estimator  # answer estimate (plugin-hostd 0.14); else -902 like the daemons before it
@@ -207,7 +209,7 @@ class fake_plugin_hostd:
         verb, args = w[0], w[1:]
         try:
             method = getattr(self, "verb_" + verb, None)
-            if method is None or (self.mod_host and verb in ("worker_list", "instance_info", "chain", "chain_get", "chain_clear",
+            if method is None or (self.mod_host and verb in ("worker_list", "instance_info", "chain", "chain_get", "chain_clear", "place",
                                                               "descriptor_get", "panel_get", "preset_list",
                                                               "preset_get")) \
                     or (not self.planner and verb.startswith("plan")) \
@@ -379,12 +381,57 @@ class fake_plugin_hostd:
             return "resp -101"
         if uri in self.REFUSED and uri not in getattr(self, "accepted", set()) and uri not in getattr(self, "cleared", set()):
             return "resp -516"
+        mode = next((w[len("place="):] for w in rest if w.startswith("place=")), None) if self.placement else None
+        placed = self.decide(uri, n, mode, in_rack=False) if mode else None
+        if placed and placed[0] == "refused":
+            return placed[1]
         self.instances[n] = uri
         self.params[n] = {s: p[4] for s, p in PLUGINS[uri]["params"].items()}
         self.patches[n] = {}
         if uri in self.UNQUALIFIED and uri not in getattr(self, "accepted", set()):
             self.bypassed.add(n)
+        if placed:
+            self.placed[n] = placed[0]
+            return f"resp {n} {placed[0]} {placed[1]}"
         return f"resp {n}"
+
+    # the date a verdict that keeps a plugin alone carries in a placement reason
+    VERDICT_DATE = "2026-11-20"
+
+    def decide(self, uri, n, mode, in_rack):
+        """plugin-hostd 0.23.4's placement, reduced to the verdicts here: (placement, reasons), or ("refused", the
+        reply) for a person's chain or pool of a plugin whose verdict keeps it alone (a safety conflict, -546), or
+        ("refused", -501) for chain outside a rack. auto runs own outside a rack, and shares in one when the verdict
+        lets it."""
+        isolated = self.verdicts.get(uri, "in-process") == "isolated"
+        store = f"needs-isolation:{self.VERDICT_DATE}" if isolated else "qualified-shared"
+        base = mode.split(":")[0]
+        if base == "auto":
+            if not in_rack:
+                return "own", "no-rack"
+            return ("own" if isolated else "chain"), f"pinned,{store}"
+        if base in ("chain", "pool") and isolated:
+            return "refused", f"resp -546 {base} own {store}"
+        if base == "chain" and not in_rack:
+            return "refused", "resp -501"
+        return base, f"person-choice,{store}"
+
+    def in_rack(self, n):
+        return any(n in s for segments, _ in self.plans.values() for s in segments) or \
+            any(n in held for held in self.chains.values())
+
+    def verb_place(self, instance, mode):
+        if not self.placement:  # plugin-hostd 0.22.5 answers place on any line with resp 0 (read on the Pi, 2026-11-30)
+            return "resp 0"
+        n = int(instance)
+        if n not in self.instances:
+            return "resp -3"
+        placed = self.decide(self.instances[n], n, mode, self.in_rack(n))
+        if placed[0] == "refused":
+            return placed[1]
+        outcome = "unchanged" if self.placed.get(n) == placed[0] else "restart"
+        self.placed[n] = placed[0]
+        return f"resp 0 {placed[0]} {placed[1]} {outcome}"
 
     def verb_remove(self, instance):
         n = int(instance)

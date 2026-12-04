@@ -96,6 +96,30 @@ HELD = zynthian_plugin_hostd_protocol.instance_states()
 HELD_REFUSED = HELD.need("refused")
 GroupingReason = zynthian_plugin_hostd_protocol.GroupingReason
 
+# ---- Placement: where a plugin runs, plugin-hostd's choice (auto) or the person's (own, chain, pool).
+# The words are plugin-hostd's: the modes, add's place= key, the reasons and their separators from the installed protocol
+# file (placement_words), each mode as the client names it (PlacementMode, generated from the domain); none is typed
+# here. Only the card's titles and help are this UI's. An older plugin-hostd declares none: no Placement is offered and
+# no place= is sent, as before.
+PLACEMENT = zynthian_plugin_hostd_protocol.placement_words()
+PLACEMENT_REFUSED = protocol.find("reply.plugin-hostd.placement-refused")  # None before plugin-hostd-protocol 0.22.2
+NO_INSTANCE = protocol.find("reply.host.instance-non-exists")  # what a daemon that has place answers for no instance
+try:
+    from plugin_hostd_protocol import PlacementMode
+except ImportError:  # a client before plugin-hostd-protocol 0.22.2
+    PlacementMode = None
+if not PlacementMode or PLACEMENT_REFUSED is None:
+    PLACEMENT = {}
+PLACEMENT_CARD = {
+    PlacementMode.AUTO: ("Auto (recommended)", "plugin-hostd decides from the plugin's qualification: its pin, whether it "
+                         "needs isolation, and its cost. Decided again each time the snapshot is loaded."),
+    PlacementMode.OWN: ("Alone", "A worker of its own: the safest; the most memory and context switches."),
+    PlacementMode.CHAIN: ("In chain", "The chain's one shared worker, in signal order: the cheapest; one crash stops the "
+                          "chain."),
+    PlacementMode.POOL: ("Shared pool", "A worker shared with the chain's other pool plugins."),
+} if PLACEMENT else {}
+PLACE_WARNING = "Moving a running plugin restarts it: a short gap in its audio. Move it?"
+
 
 def command(verb, *args):
     """The line of a command as plugin-hostd's client writes it from the protocol table: the verb, then each argument
@@ -113,6 +137,30 @@ def log_once(key, msg, *args):
     if key not in _logged:
         _logged.add(key)
         logging.warning(msg, *args)
+
+
+def refusal_text(e):
+    """What a refusal says to the person: its owner's sentence with the words the reply carries past the code put in its
+    places, in the order the sentence names them (a refused placement: REFUSED placement pool: plugin requires own
+    (needs-isolation:2026-11-20).); the sentence and the words as they came when they do not fit."""
+    sentence = protocol.sentence(e.code) or e.name
+    detail = e.detail.split()
+    places = re.findall(r"\{(\w+)\}", sentence)
+    if places and len(places) == len(detail):
+        return sentence.format(**dict(zip(places, detail)))
+    return " ".join([sentence, *detail])
+
+
+def placing():
+    """Whether placements are offered and sent: the installed protocol declares them and the daemon has them."""
+    return bool(PLACEMENT) and daemon.speaks_place()
+
+
+def reason_text(reason):
+    """One reason of a placement reply as the card shows it: the word, its value after it in brackets
+    (needs-isolation:2026-11-20 is "needs-isolation (2026-11-20)")."""
+    word, _, value = reason.partition(PLACEMENT.get("reason_value_separator", ":"))
+    return f"{word} ({value})" if value else word
 
 
 compare_declared = {}  # {the omx-panel command: (its slots, its ring's bound) or None}
@@ -154,10 +202,11 @@ def compare_declaration():
 class plugin_hostd_error(Exception):
     """A negative reply, carrying its code and its name."""
 
-    def __init__(self, code, line, word=None, position=None):
+    def __init__(self, code, line, word=None, position=None, detail=""):
         self.code = code
         self.word = word  # the error word of a session granted errors, reply.<group>.<reason>
         self.position = position  # the pair a bulk line was refused at, from 1
+        self.detail = detail  # the words the refusal carries past its code (a refused placement's mode, required, reason)
         self.name = word or protocol.name(code)  # the word when the daemon says it, else the protocol file's name
         self.meaning = protocol.meaning(code)
         # whether the refusal says something of the plugin that stands until the catalogue is made again: not when the
@@ -338,7 +387,8 @@ class plugin_hostd_client:
             word = head if head.startswith("reply.") else None
             if word:
                 rest = tail
-            raise plugin_hostd_error(code, line, word, int(rest) if rest.isdigit() else None)
+            raise plugin_hostd_error(code, line, word, int(rest) if rest.isdigit() else None,
+                                     "" if rest.isdigit() else rest)
         return code, rest
 
 
@@ -369,6 +419,7 @@ class plugin_hostd_daemon:
         self.pending = {}  # zynthian chain id => chain whose runs wait for the end of a busy section, see sync_chain
         self.synced = {}  # zynthian chain id => chain whose runs were declared, read back by the watch
         self.watch = None  # the thread that reads the grouped workers back, see watch_workers
+        self.places = None  # whether this daemon has place (speaks_place); None until asked on this connection
 
     def identify(self):
         """True when a plugin-hostd answers on the port: mod-host refuses worker_list."""
@@ -439,6 +490,7 @@ class plugin_hostd_daemon:
         self.plan_verbs = None  # the daemon that came back may be another version, with another setting
         self.grouping = None
         self.bulk_verbs = None
+        self.places = None
         for instance in sorted(self.engines):
             for line in self.engines[instance].replay_lines(self.bulk_ok()):
                 try:
@@ -487,6 +539,25 @@ class plugin_hostd_daemon:
         except (OSError, AttributeError, zynthian_plugin_hostd_protocol.ProtocolError, KeyError, *FAILURES):
             return None
         return state if HELD.held(state) else None
+    def speaks_place(self):
+        """Whether the daemon has the placement the installed protocol declares (plugin-hostd 0.23.4 on). The protocol
+        package can be newer than the daemon (plugin-hostd-protocol 0.22.2 beside plugin-hostd 0.22.5), and an older
+        add takes place=auto for a JACK client name, so the daemon is asked once per connection: place on an instance
+        no add made is answered instance-non-exists by a daemon that has the verb; anything else, resp 0 included (what
+        plugin-hostd 0.22.5 answers, read on the Pi 2026-11-30), is one that has not."""
+        if not PLACEMENT:
+            return False
+        if self.places is None:
+            try:
+                self.call(command("place", LAST_INSTANCE + 1, PlacementMode.AUTO))
+                self.places = False  # plugin-hostd 0.22.5 answers resp 0 (measured on the Pi, 2026-11-30): not the verb
+            except plugin_hostd_error as e:
+                self.places = e.code == NO_INSTANCE
+            except (OSError, plugin_hostd_down, plugin_hostd_timeout):
+                return False
+            if not self.places:
+                log_once("no place", "plugin-hostd has no place: no placement is offered and the add is the line it was")
+        return self.places
 
     def accept_below_bar(self, uri):
         """The user chose a plugin below our bar: tell the daemon it is the user's choice, so its add is taken. The one
@@ -507,18 +578,29 @@ class plugin_hostd_daemon:
         except plugin_hostd_error as e:
             logging.warning(f"plugin-hostd pin_clear {uri} => {e}")
 
-    def add(self, engine, uri, placement=None):
-        """Add the plugin under the first free instance number and register the engine. placement: own for a plugin
-        that runs in a worker of its own, None for the daemon's own choice."""
+    def add(self, engine, uri, words=()):
+        """Add the plugin under the first free instance number and register the engine. words: what follows the
+        instance (engine.add_words: place=<mode> on a plugin-hostd that declares placement, else own for a plugin that
+        runs in a worker of its own, or nothing). The placement and the reasons the reply names go to the engine
+        (take_placement). A placement the qualification refuses (a safety conflict, a person's pool) is said on the card
+        (engine.place_refusal) and the plugin is added as plugin-hostd decides, place=auto: reported, never dropped."""
         for instance in range(FIRST_INSTANCE, LAST_INSTANCE + 1):
             if instance not in self.engines:
                 try:
-                    self.call(command("add", uri_word(uri), instance, *(placement or "").split()), SLOW_TIMEOUT)
-                    self.engines[instance] = engine
-                    return instance
+                    rest = self.call(command("add", uri_word(uri), instance, *words), SLOW_TIMEOUT)[1]
                 except plugin_hostd_error as e:
-                    if e.code != INSTANCE_EXISTS:  # taken by another controller of this daemon
+                    if e.code == INSTANCE_EXISTS:  # taken by another controller of this daemon
+                        continue
+                    if e.code != PLACEMENT_REFUSED or not PLACEMENT:
                         raise
+                    engine.place_refusal = refusal_text(e)
+                    logging.warning("plugin-hostd add %s => %s: added as plugin-hostd decides", uri, engine.place_refusal)
+                    words = [PLACEMENT["place_key"] + PlacementMode.AUTO]
+                    rest = self.call(command("add", uri_word(uri), instance, *words), SLOW_TIMEOUT)[1]
+                self.engines[instance] = engine
+                if PLACEMENT and any(w.startswith(PLACEMENT["place_key"]) for w in words):
+                    engine.take_placement(rest.split())  # resp <instance> <placement> <reasons>: code is the instance
+                return instance
         raise plugin_hostd_error(protocol.code("reply.host.memory-allocation"), f"add {uri}")
 
     def remove(self, instance):
@@ -727,7 +809,7 @@ def audio_path_slots(chain):
 def member_of(p, value):
     """What signal_steps is given for a processor: None for one of another engine, else the value with what decides
     the runs it may join (member_info). A plugin below our bar keeps its worker of its own: it joins no run."""
-    if not isinstance(p.engine, zynthian_engine_plugin_hostd) or value is None or p.engine.placement == "own":
+    if not isinstance(p.engine, zynthian_engine_plugin_hostd) or value is None or p.engine.runs_apart():
         return None
     return member_info(value, p.engine.takes_notes(), p.engine.main_widths())
 
@@ -1155,6 +1237,9 @@ def plan_chain(chain_id, members):
     forget_plan(chain_id)
     daemon.plans[chain_id] = members
     daemon.reasons.update(reasons)
+    for instance in members:  # a person's chain needs the rack the plan just made
+        if instance in daemon.engines:
+            daemon.engines[instance].apply_chain_request()
     daemon.clients[chain_id] = segment_clients(chain_id, segments)
     if any(r["retry"] for r in read):  # a reason the qualification sync or a pin can lift
         daemon.asked_at[chain_id] = time.monotonic()
@@ -1439,6 +1524,9 @@ class zynthian_engine_plugin_hostd(zynthian_engine):
         self.plugin_uri = self.eng_info["URL"]
         self.instance = None
         self.placement = None  # own when the plugin is below our bar and runs in a worker of its own
+        self.place_request = None  # the person's placement mode, rides the snapshot; None is auto
+        self.placed = None  # (placement, [reasons]) as the last add or place answered them, see take_placement
+        self.place_refusal = None  # what the last refused placement said, shown on the card until a placement is taken
         self.notes = None  # whether the plugin takes notes, see takes_notes
         self.widths = False  # its main input and output channels, see main_widths; False until asked
         self.preset_key = None
@@ -1504,7 +1592,7 @@ class zynthian_engine_plugin_hostd(zynthian_engine):
     def add_processor(self, processor):
         if self.instance is None:
             self.placement = self.below_bar_placement()
-            self.instance = daemon.add(self, self.plugin_uri, self.placement)
+            self.instance = daemon.add(self, self.plugin_uri, self.add_words())
             self.jackname = self.client_name()
             self.zctrls = self.build_controllers()
             self.compare_settled = self.compare_values()
@@ -1584,6 +1672,93 @@ class zynthian_engine_plugin_hostd(zynthian_engine):
             except (OSError, *FAILURES):
                 self.notes = False
         return bool(self.notes)
+
+    # ---- Placement: the card's Placement, the reply's reason line, the move ----
+
+    def add_words(self):
+        """What add says after the instance. With plugin-hostd's placement: place=<mode>, the person's own or pool, own
+        for a plugin below our bar, else auto, which a chain's plan places afterwards (a person's chain included: it needs the plan's rack, see
+        apply_chain_request). Without it, as before: own for a plugin below our bar, nothing for the rest."""
+        if not placing():
+            return (self.placement or "").split()
+        apart = self.place_request if self.place_request in (PlacementMode.OWN, PlacementMode.POOL) else None
+        if apart is None and self.placement == "own":  # below our bar: alone, as the alias own said before
+            apart = PlacementMode.OWN
+        return [PLACEMENT["place_key"] + (apart or PlacementMode.AUTO)]
+
+    def runs_apart(self):
+        """Whether the plugin stays out of the chain's planned runs: below our bar (own), or the person put it alone or
+        in the pool. A person's chain and auto are planned with the rest."""
+        return self.placement == "own" or self.place_request in (
+            (PlacementMode.OWN, PlacementMode.POOL) if placing() else ())
+
+    def take_placement(self, words):
+        """The placement and reasons an add or a place reply names after its number: [placement, reasons, ...];
+        nothing to take from a reply that names none (an older plugin-hostd, an alias)."""
+        if len(words) >= 2 and PLACEMENT:
+            self.placed = (words[0], words[1].split(PLACEMENT["reason_separator"]))
+
+    def placement_text(self):
+        """The card's reason line, "Placed own: person-choice, needs-isolation (2026-11-20)", and a refusal under it;
+        None when plugin-hostd named no placement."""
+        lines = []
+        if self.placed:
+            placement, reasons = self.placed
+            lines.append(f"Placed {placement}: {', '.join(reason_text(r) for r in reasons)}")
+        if self.place_refusal:
+            lines.append(self.place_refusal)
+        return "\n".join(lines) or None
+
+    def placement_options(self):
+        """The rows of the processor options' Placement: [(mode, title, help)], the chosen one checked, the reason line
+        in each help; none on a plugin-hostd that declares no placement."""
+        if self.instance is None or not placing():
+            return []
+        chosen = self.place_request or PlacementMode.AUTO
+        said = self.placement_text()
+        rows = []
+        for mode in PLACEMENT["modes"]:
+            title, help = PLACEMENT_CARD.get(mode, (mode, mode))
+            mark = chr(0x2612) if mode == chosen else chr(0x2610)
+            rows.append((mode, f"{mark} {title}", f"{help}\n\n{said}" if said else help))
+        return rows
+
+    def place_warning(self):
+        """What the card asks before a move: plugin-hostd restarts a moved plugin, a short gap in its audio."""
+        return PLACE_WARNING
+
+    def place(self, mode):
+        """Move the running plugin (place <instance> <mode>): None when plugin-hostd took it, else what it said, the
+        plugin staying where it was (a refusal: the safety conflict by name). The mode is kept for the snapshot only when
+        taken; the chain is planned again, since the plugin joins or leaves its runs."""
+        if mode not in PLACEMENT.get("modes", ()) or not placing():
+            raise ValueError(f"no placement {mode!r}")
+        try:
+            reply = daemon.call(command("place", self.instance, mode), SLOW_TIMEOUT)[1]
+        except plugin_hostd_error as e:
+            self.place_refusal = refusal_text(e)
+            return self.place_refusal
+        except (OSError, plugin_hostd_down, plugin_hostd_timeout) as e:
+            return f"plugin-hostd did not answer the move: {e}"
+        self.place_request = None if mode == PlacementMode.AUTO else mode
+        self.place_refusal = None
+        self.take_placement(reply.split())
+        for processor in self.processors:
+            if processor.chain is not None:
+                sync_chain(processor.chain)
+        return None
+
+    def apply_chain_request(self):
+        """A person's chain, sent after the chain's plan put the plugin in its rack (the plan's add is auto)."""
+        if self.place_request is not None and self.instance is not None and placing() and \
+                self.place_request == PlacementMode.CHAIN:
+            try:
+                self.take_placement(daemon.call(command("place", self.instance, PlacementMode.CHAIN), SLOW_TIMEOUT)[1]
+                                    .split())
+                self.place_refusal = None
+            except plugin_hostd_error as e:
+                self.place_refusal = refusal_text(e)
+                logging.warning("plugin-hostd place %s chain => %s", self.instance, self.place_refusal)
 
     def grouping_reason(self):
         """The reason word the daemon's plan gave for this plugin, None when it has none."""
@@ -1682,7 +1857,7 @@ class zynthian_engine_plugin_hostd(zynthian_engine):
     def replay_lines(self, bulk=False):
         """What puts the instance back in a daemon that lost it: the add, the preset, every value. bulk: the values
         of the parameters in one param_set_many line, for a daemon of protocol 0.3."""
-        lines = [command("add", uri_word(self.plugin_uri), self.instance, *(self.placement or "").split())]
+        lines = [command("add", uri_word(self.plugin_uri), self.instance, *self.add_words())]
         if self.preset_key:
             lines.append(command("preset_load", self.instance, self.preset_key))
         lines += self.path_lines()
@@ -2404,6 +2579,8 @@ class zynthian_engine_plugin_hostd(zynthian_engine):
             config = {**(config or {"plugin": self.plugin_uri}), "rta": self.rta_word}
         if self.rta_draw_word != panel_data.RTA_DRAWS[0]:
             config = {**(config or {"plugin": self.plugin_uri}), "rta_draw": self.rta_draw_word}
+        if self.place_request:  # an explicit choice persists; auto is decided again at load
+            config = {**(config or {"plugin": self.plugin_uri}), "place": self.place_request}
         return config
 
     def state_config(self):
@@ -2433,6 +2610,8 @@ class zynthian_engine_plugin_hostd(zynthian_engine):
             self.rta_word = xconfig["rta"]
         if xconfig.get("rta_draw") in panel_data.RTA_DRAWS:
             self.rta_draw_word = xconfig["rta_draw"]
+        if xconfig.get("place") in PLACEMENT.get("modes", ()):
+            self.place_request = xconfig["place"]
         if "state" not in xconfig:
             return
         if self.instance is None:

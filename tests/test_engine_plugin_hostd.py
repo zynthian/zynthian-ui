@@ -47,12 +47,22 @@ LV2_PRESETS = harness.LV2_PRESETS
 _lv2 = harness.LV2
 
 ph = importlib.import_module("zyngine.zynthian_engine_plugin_hostd")  # noqa: E402
+
 from zyngine import zynthian_plugin_hostd_catalogue as cat  # noqa: E402
 from zyngine import zynthian_plugin_hostd_grouping as grouping  # noqa: E402
 from zyngine.zynthian_chain import zynthian_chain  # noqa: E402
 from zyngine.zynthian_processor import zynthian_processor  # noqa: E402
 from fake_plugin_hostd import fake_plugin_hostd  # noqa: E402
 from fake_plugin_hostd import PLUGINS as fake_plugins  # noqa: E402
+
+
+def add_line(uri, instance, mode=None):
+    """The add line the engine sends: place=<mode>, auto unless given, where the installed protocol declares
+    placement; else the line before it, the alias own for a plugin below our bar and nothing for the rest."""
+    if ph.PLACEMENT:
+        return f"add {uri} {instance} {ph.PLACEMENT['place_key']}{mode or ph.PlacementMode.AUTO}"
+    return f"add {uri} {instance}" + (f" {mode}" if mode else "")
+
 
 def PARAM_UNITS():
     """The members of PARAM_UNITS in omx-contract's installed domain param: the unit ids param_info answers."""
@@ -236,7 +246,7 @@ class test_daemon(plugin_hostd_case):
         self.assertEqual(self.started(), [f"{self.port} {self.port + 1} PHD_CONF={ph.daemon.conf}"],
                          "through zynthian-sys's script, on the engine's port and the feedback port after it, with its config")
         self.assertEqual({pid for pid, _ in self.journal()}, {str(started)}, "the add reached the started process")
-        self.assertIn([str(started), "add urn:test:amp 1000"], self.journal())
+        self.assertIn([str(started), add_line("urn:test:amp", 1000)], self.journal())
         self.remove(chain, proc)
         self.assertIsNone(ph.daemon.pid)
         with self.assertRaises(ProcessLookupError, msg="the daemon it started is stopped with its last instance"):
@@ -248,7 +258,7 @@ class test_daemon(plugin_hostd_case):
         proc = self.add(chain, "PH/Amp")
         self.assertIsNone(ph.daemon.pid, "a daemon answered, so none is started")
         self.assertEqual(self.started(), [], "and the start script is not run")
-        self.assertIn("add urn:test:amp 1000", fake.lines)
+        self.assertIn(add_line("urn:test:amp", 1000), fake.lines)
         self.remove(chain, proc)
         ph.daemon.stop()
         self.assertNotIn("quit", fake.lines)
@@ -303,7 +313,7 @@ class test_daemon(plugin_hostd_case):
         self.assertNotEqual(ph.daemon.pid, first)
         second = str(ph.daemon.pid)
         lines = [line for pid, line in self.journal() if pid == second]
-        for expected in ("add urn:test:amp 1000", "add urn:test:amp 1001", "param_set 1001 gain 4.5",
+        for expected in (add_line("urn:test:amp", 1000), add_line("urn:test:amp", 1001), "param_set 1001 gain 4.5",
                          "chain 1 1000 1001"):
             self.assertIn(expected, lines)
         self.assertEqual(lines[-1], "param_set 1000 gain -2", "the command that met the dead daemon is sent last")
@@ -1645,6 +1655,129 @@ class test_rta_mode(plugin_hostd_case):
         self.assertIsNone(proc.engine.get_extended_config())
 
 
+class test_placement(plugin_hostd_case):
+    """The plugin card's Advanced: Placement, plugin-hostd's one add with place=<mode> and its move
+    (place), on the words the installed plugin-hostd-protocol declares (0.22.2 on). The fake
+    decides as plugin-hostd 0.23.4 does on its verdicts (tests/fake_plugin_hostd.py, decide)."""
+
+    ISOLATED = {"urn:test:amp": "isolated"}
+
+    def setUp(self):
+        super().setUp()
+        # with plugin-hostd-protocol 0.22.2 or later installed, a table without placement is an install
+        # that missed it, never a pass of the old path
+        self.assertTrue(ph.PLACEMENT, "the installed plugin-hostd-protocol declares no placement (0.22.2 on)")
+
+    def test_the_four_modes_are_the_installed_protocols_words(self):
+        with open(os.path.join(*ph.zynthian_plugin_hostd_protocol.daemon_file())) as f:
+            declared = json.load(f)["placement"]["modes"]
+        self.serve()
+        proc = self.add(self.chain(), "PH/Amp")
+        rows = proc.engine.placement_options()
+        self.assertEqual([mode for mode, _, _ in rows], declared)
+        self.assertEqual([title for _, title, _ in rows],
+                         ["\u2612 Auto (recommended)", "\u2610 Alone", "\u2610 In chain", "\u2610 Shared pool"])
+
+    def test_an_add_says_auto_and_the_card_shows_the_reason_line(self):
+        fake = self.serve()
+        proc = self.add(self.chain(), "PH/Amp")
+        self.assertIn("add urn:test:amp 1000 place=auto", fake.lines)
+        self.assertEqual(proc.engine.placement_text(), "Placed own: no-rack")
+        self.assertIn("Placed own: no-rack", proc.engine.placement_options()[0][2], "the reason line is in each row's help")
+
+    def test_a_move_names_the_placement_and_its_reasons(self):
+        fake = self.serve()
+        proc = self.add(self.chain(), "PH/Amp")
+        self.assertIsNone(proc.engine.place("pool"))
+        self.assertIn("place 1000 pool", fake.lines)
+        self.assertEqual(fake.placed[1000], "pool")
+        self.assertEqual(proc.engine.placement_text(), "Placed pool: person-choice, qualified-shared")
+        self.assertEqual(proc.engine.place_request, "pool")
+        self.assertEqual([t for _, t, _ in proc.engine.placement_options()][3], "\u2612 Shared pool")
+
+    def test_a_refused_move_is_said_by_name_and_the_plugin_stays(self):
+        fake = self.serve(verdicts=self.ISOLATED)
+        proc = self.add(self.chain(), "PH/Amp")
+        before = proc.engine.placement_text()
+        said = proc.engine.place("pool")
+        self.assertEqual(said, "REFUSED placement pool: plugin requires own (needs-isolation:2026-11-20).")
+        self.assertEqual(fake.placed[1000], "own", "nothing moved")
+        self.assertIsNone(proc.engine.place_request, "the refused mode is not kept")
+        self.assertEqual(proc.engine.placement_text(), before + "\n" + said, "the card shows the refusal under the line")
+
+    def test_an_explicit_choice_persists_with_the_snapshot_and_auto_does_not(self):
+        fake = self.serve()
+        chain = self.chain()
+        proc = self.add(chain, "PH/Amp")
+        fake.verb_state_save = lambda directory: "resp -902"
+        self.assertIsNone(proc.engine.get_extended_config(), "auto stores nothing: it is decided again at load")
+        proc.engine.place("own")
+        xconfig = json.loads(json.dumps(proc.engine.get_extended_config()))
+        self.assertEqual(xconfig["place"], "own")
+        again = self.add(chain, "PH/Amp", xconfig=xconfig)
+        self.assertIn(f"add urn:test:amp {again.engine.instance} place=own", fake.lines)
+        self.assertEqual(again.engine.placement_text(), "Placed own: person-choice, qualified-shared")
+
+    def test_a_snapshot_pool_the_qualification_refuses_is_reported_and_the_plugin_still_loads(self):
+        fake = self.serve(verdicts=self.ISOLATED)
+        proc = self.add(self.chain(), "PH/Amp", xconfig={"plugin": "urn:test:amp", "place": "pool"})
+        self.assertEqual(fake.lines.count("add urn:test:amp 1000 place=pool"), 1)
+        self.assertIn("add urn:test:amp 1000 place=auto", fake.lines)
+        self.assertEqual(proc.engine.placement_text(),
+                         "Placed own: no-rack\nREFUSED placement pool: plugin requires own (needs-isolation:2026-11-20).")
+
+    def test_a_person_s_chain_is_sent_after_the_plan_made_the_rack(self):
+        fake = self.serve(planner=True, grouping=True)
+        chain = self.chain()
+        fake.verb_state_save = lambda directory: "resp -902"
+        a = self.add(chain, "PH/Amp")
+        b = self.add(chain, "PH/Amp", xconfig={"plugin": "urn:test:amp", "place": "chain"})  # a snapshot's chain
+        self.assertIn("add urn:test:amp 1001 place=auto", fake.lines, "a chain needs the rack: the add is auto")
+        plan = fake.lines.index("plan 1 1000 1001")
+        self.assertIn("place 1001 chain", fake.lines[plan:], "the person's chain is sent once the plan made the rack")
+        self.assertEqual(b.engine.placed[0], "chain")
+        self.assertIsNone(a.engine.place_request)
+
+    def test_a_chain_outside_a_rack_is_refused_by_name(self):
+        self.serve()
+        proc = self.add(self.chain(), "PH/Amp")
+        said = proc.engine.place("chain")
+        self.assertIsNotNone(said)
+        self.assertIsNone(proc.engine.place_request)
+
+    def test_a_mode_that_is_no_placement_is_refused_before_the_wire(self):
+        fake = self.serve()
+        proc = self.add(self.chain(), "PH/Amp")
+        with self.assertRaises(ValueError):
+            proc.engine.place("sideways")
+        self.assertFalse([line for line in fake.lines if line.startswith("place 1000")])
+
+
+class test_placement_older_daemon(plugin_hostd_case):
+    """A plugin-hostd-protocol before 0.22.2 declares no placement: the add is the line it was, and no Placement."""
+
+    def test_an_older_plugin_hostd_gets_no_place_and_offers_no_placement(self):
+        with mock.patch.object(ph, "PLACEMENT", {}):
+            fake = self.serve()
+            proc = self.add(self.chain(), "PH/Amp")
+            self.assertIn(add_line("urn:test:amp", 1000), fake.lines)
+            self.assertFalse([line for line in fake.lines if "place=" in line])
+            self.assertEqual(proc.engine.placement_options(), [])
+
+    def test_a_daemon_without_place_beside_a_newer_protocol_gets_the_old_add(self):
+        # plugin-hostd-protocol 0.22.2 installed beside plugin-hostd 0.22.5: an add with place=auto would name its client
+        fake = self.serve(placement=False)
+        proc = self.add(self.chain(), "PH/Amp")
+        if ph.PLACEMENT:  # a protocol that declares none never asks
+            self.assertIn("place 9990 auto", fake.lines, "the daemon is asked once")
+        self.assertIn("add urn:test:amp 1000", fake.lines)
+        self.assertFalse([line for line in fake.lines if "place=" in line])
+        self.assertEqual(proc.engine.placement_options(), [])
+        with self.assertRaises(ValueError):
+            proc.engine.place("own")
+        self.assertEqual(len([line for line in fake.lines if line.startswith("place ")]), 1 if ph.PLACEMENT else 0)
+
+
 class test_snapshot(plugin_hostd_case):
 
     def test_state_is_saved_and_loaded_into_a_new_instance(self):
@@ -1697,8 +1830,8 @@ class test_below_bar(plugin_hostd_case):
             fake = self.serve()
             proc = self.add(self.chain(), "PH/Amp")
         lines = [l for l in fake.lines if l.split()[0] in ("pin_accept", "add")]
-        self.assertEqual(lines, ["pin_accept urn:test:amp", "add urn:test:amp 1000 own"])
-        self.assertEqual(proc.engine.replay_lines()[0], "add urn:test:amp 1000 own")
+        self.assertEqual(lines, ["pin_accept urn:test:amp", add_line("urn:test:amp", 1000, "own")])
+        self.assertEqual(proc.engine.replay_lines()[0], add_line("urn:test:amp", 1000, "own"))
         self.assertIsNone(ph.member_of(proc, "urn:test:amp"), "it joins no run")
         self.assertEqual(self.commands.calls()[0][:3], ["query", "--json", "lv2:urn:test:amp"])
 
@@ -1721,7 +1854,7 @@ class test_below_bar(plugin_hostd_case):
                 with self.assertRaises(ph.plugin_hostd_error) as refused:
                     self.add(self.chain(), "PH/Amp")
         self.assertEqual([l for l in fake.lines if l.split()[0] in ("pin_accept", "pin_clear", "pin_reload", "add")],
-                         ["pin_clear urn:test:amp", "pin_reload", "add urn:test:amp 1000 own"])
+                         ["pin_clear urn:test:amp", "pin_reload", add_line("urn:test:amp", 1000, "own")])
         self.assertEqual(refused.exception.code, -516)
 
     def alone(self, case):
@@ -1729,7 +1862,7 @@ class test_below_bar(plugin_hostd_case):
         self.qualify(case)
         fake = self.serve()
         self.add(self.chain(), "PH/Amp")
-        self.assertEqual([l for l in fake.lines if l.split()[0] in ("pin_accept", "add")], ["add urn:test:amp 1000 own"])
+        self.assertEqual([l for l in fake.lines if l.split()[0] in ("pin_accept", "add")], [add_line("urn:test:amp", 1000, "own")])
 
     def test_an_isolated_only_plugin_runs_alone(self):
         self.alone("isolated-only")
@@ -1744,13 +1877,13 @@ class test_below_bar(plugin_hostd_case):
         self.qualify("qualified")
         fake = self.serve()
         self.add(self.chain(), "PH/Amp")
-        self.assertEqual([l for l in fake.lines if l.split()[0] in ("pin_accept", "add")], ["add urn:test:amp 1000"])
+        self.assertEqual([l for l in fake.lines if l.split()[0] in ("pin_accept", "add")], [add_line("urn:test:amp", 1000)])
 
     def test_a_plugin_plugin_db_has_no_answer_for_is_added_as_before(self):
         self.qualify()
         fake = self.serve()
         self.add(self.chain(), "PH/Amp")
-        self.assertEqual([l for l in fake.lines if l.split()[0] in ("pin_accept", "add")], ["add urn:test:amp 1000"])
+        self.assertEqual([l for l in fake.lines if l.split()[0] in ("pin_accept", "add")], [add_line("urn:test:amp", 1000)])
         self.assertEqual(self.commands.calls()[0][:3], ["query", "--json", "lv2:urn:test:amp"], "it was asked")
 
 
@@ -2100,7 +2233,7 @@ class test_protocol_03(plugin_hostd_case):
     def test_a_restored_daemon_gets_the_values_in_one_line(self):
         lines = self.killed_and_replayed()
         many = lines.index("param_set_many 1000 gain -2")
-        self.assertLess(lines.index("add urn:test:amp 1000"), many)
+        self.assertLess(lines.index(add_line("urn:test:amp", 1000)), many)
         self.assertNotIn("param_set 1000 gain -2", lines[:many + 1], "the replay sent no line of its own for the value")
 
     def test_a_restored_daemon_that_serves_no_bulk_gets_one_line_per_value(self):
@@ -2113,7 +2246,7 @@ class test_protocol_03(plugin_hostd_case):
         engine = self.add(self.chain(), "PH/Big").engine
         engine.zctrls["p2"].value = 2.5
         lines = engine.replay_lines(bulk=True)
-        self.assertEqual(lines[0], "add urn:test:big 1000")
+        self.assertEqual(lines[0], add_line("urn:test:big", 1000))
         self.assertEqual(len(lines), 3, "add, the values, the bypass")
         self.assertEqual(lines[2], "bypass 1000 0")
         self.assertTrue(lines[1].startswith("param_set_many 1000 p0 "), lines[1])

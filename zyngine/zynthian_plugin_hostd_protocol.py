@@ -137,6 +137,16 @@ def no_unit():
     return next((unit for unit, symbol in unit_symbols().items() if symbol == ""), None)
 
 
+def placement_words(directory=None):
+    """plugin-hostd's placement words (plugin-hostd-protocol 0.22.2 on): the installed
+    protocol file's placement section, its modes (auto, own, chain, pool), add's key place=, the reasons and their
+    separators, the outcome words of a move (restart, unchanged). {} when the file declares no place key and no modes:
+    an older plugin-hostd, to which no placement is offered and no place= is sent."""
+    directory, name = daemon_file(directory)
+    words = read(name, directory)[0].get("placement") or {}
+    return words if words.get("place_key") and words.get("modes") else {}
+
+
 # ---- The reply codes: the number of a code by its name, its name by its number and its sentence are the client's
 # (Protocol: code, name, sentence), read from plugin-hostd-protocol's installed table, the contract directory's
 # vocabularies and the owners' catalogs. A code is named as its owner names it: reply.<group>.<reason>. From

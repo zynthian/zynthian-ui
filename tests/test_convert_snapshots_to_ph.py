@@ -209,7 +209,7 @@ class converted_snapshot_loads(phtest.plugin_hostd_case):
         fake = self.serve()
         proc = self.add(self.chain(), code)
         proc.set_state(state)
-        self.assertIn("add urn:zamaudio:ZamComp 1000", fake.lines)
+        self.assertIn(phtest.add_line("urn:zamaudio:ZamComp", 1000), fake.lines)
         self.assertIn("preset_load 1000 urn:zamaudio:ZamComp#preset002", fake.lines)
         self.assertEqual(fake.params[1000], {"threshold": -18.5, "ratio": 4.0, "attack": 10.0},
                          "the saved values win over the preset's, as they did under jalv")

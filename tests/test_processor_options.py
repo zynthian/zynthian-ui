@@ -180,3 +180,55 @@ class processor_options_spectrum(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class processor_options_placement(unittest.TestCase):
+    """Advanced: Placement lists the engine's rows; a choice asks first (a move restarts the plugin),
+    then says the reason line, or the refusal by name."""
+
+    def screen(self, engine):
+        screen = screen_module.zynthian_gui_processor_options.__new__(screen_module.zynthian_gui_processor_options)
+        screen.last_random = {}
+        screen.zyngui = mock.MagicMock()
+        engine.__dict__.setdefault("custom_gui_fpath", None)  # tomita reads it for its custom GUI entry
+        screen.processor = mock.MagicMock(type="Audio Effect", eng_code="PH/x", engine=engine)
+        screen.processor.is_bypassed.return_value = False
+        screen.processor.chain.get_processor_count.return_value = 1
+        screen.fill_list()
+        return screen
+
+    def engine(self, refusal=None):
+        engine = mock.MagicMock()
+        engine.has_window.return_value = False
+        engine.grouping_text.return_value = None
+        engine.compare_options.return_value = []
+        engine.rta_options.return_value = []
+        engine.placement_options.return_value = [("auto", "☒ Auto (recommended)", "help a"), ("own", "☐ Alone", "help o")]
+        engine.place_warning.return_value = "Moving restarts it. Move it?"
+        engine.place.return_value = refusal
+        engine.placement_text.return_value = "Placed own: person-choice, qualified-shared"
+        return engine
+
+    def test_the_rows_follow_the_heading_and_a_choice_asks_before_it_moves(self):
+        engine = self.engine()
+        screen = self.screen(engine)
+        titles = [row[2] for row in screen.filled]
+        at = titles.index("> Advanced: Placement")
+        self.assertEqual(titles[at + 1:at + 3], ["☒ Auto (recommended)", "☐ Alone"])
+        screen.select_action(at + 2)
+        engine.place.assert_not_called()
+        screen.zyngui.show_confirm.assert_called_once_with("Moving restarts it. Move it?", screen.place_confirmed, "own")
+        screen.place_confirmed("own")
+        engine.place.assert_called_once_with("own")
+        screen.zyngui.show_info.assert_called_once_with("Placed own: person-choice, qualified-shared")
+
+    def test_a_refusal_is_shown_by_name(self):
+        engine = self.engine("REFUSED placement pool: plugin requires own (needs-isolation:2026-11-20).")
+        screen = self.screen(engine)
+        screen.place_confirmed("pool")
+        screen.zyngui.show_info.assert_called_once_with("REFUSED placement pool: plugin requires own (needs-isolation:2026-11-20).")
+
+    def test_an_engine_with_no_placement_lists_no_heading(self):
+        engine = self.engine()
+        engine.placement_options.return_value = []
+        self.assertNotIn("> Advanced: Placement", [row[2] for row in self.screen(engine).filled])

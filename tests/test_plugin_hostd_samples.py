@@ -147,7 +147,7 @@ class test_the_file_is_kept(samples_case):
         self.assertNotEqual(second, str(first))
         lines = [line for pid, line in self.journal() if pid == second]
         self.assertIn(f'patch_set 1000 {SAMPLE} "{SPACED}"', lines)
-        self.assertLess(lines.index("add urn:test:sampler 1000"), lines.index(f'patch_set 1000 {SAMPLE} "{SPACED}"'))
+        self.assertLess(lines.index(base.add_line("urn:test:sampler", 1000)), lines.index(f'patch_set 1000 {SAMPLE} "{SPACED}"'))
 
     def test_replay_lines_carry_no_patch_set_for_a_file_never_chosen(self):
         self.serve()
