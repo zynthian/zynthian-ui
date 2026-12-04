@@ -283,8 +283,12 @@ class zynthian_cc_feedback:
     @staticmethod
     def midi_value(zctrl):
         """ Default CC value of a controller: its MIDI value, inverted for a reversed range (as
-        zynthian_controller.midi_control_change inverts what it receives) """
+        zynthian_controller.midi_control_change inverts what it receives). A nudge trigger is always the
+        centre: it has no value to show, and a knob at the centre can turn either way (see
+        zynthian_controller.midi_nudge_abs) """
 
+        if zctrl.is_nudge_trigger():
+            return 64
         val = zctrl.get_ctrl_midi_val()
         if zctrl.range_reversed:
             val = 127 - val

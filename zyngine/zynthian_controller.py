@@ -35,6 +35,9 @@ from zyngine.zynthian_signal_manager import zynsigman
 
 MIDI_CC_MODE_DETECT_TIMEOUT = 0.2
 MIDI_CC_MODE_DETECT_STEPS = 8
+MIDI_NUDGE_ABS_STEPS = 4         # Steps of an absolute CC per nudge of a nudge trigger
+MIDI_NUDGE_ABS_MAX_JUMP = 16     # A bigger change of an absolute CC is not a move of the knob (see midi_nudge_abs)
+MIDI_NUDGE_ABS_RECENTRE = 0.3    # Seconds a knob is still before its device is sent the centre again
 
 
 class zynthian_controller:
@@ -82,6 +85,7 @@ class zynthian_controller:
         self.range_reversed = False  # Flag if ticks order is reversed
         self.is_toggle = False  # True if control is Boolean toggle
         self.is_trigger = False  # True if control is a trigger: it fires a value, then rests at its default (see get_trigger_rest)
+        self.engine_range = False  # True while the engine sets the range and value (see jalv engine: dynamic range): not kept in state
         self.is_integer = True  # True if control is Integer
         self.is_logarithmic = False  # True if control uses logarithmic scale
         self.is_bypass = False  # True for the processor's bypass controller, if any. Shouldn't be more than one by processor.
@@ -110,6 +114,9 @@ class zynthian_controller:
         self.midi_cc_mode_detecting_count = 0   # Used by CC mode detection algorithm
         self.midi_cc_mode_detecting_zero = 0    # Used by CC mode detection algorithm
         self.midi_cc_debounce = False  # True to enable debounce of toggle
+        self.midi_nudge_acc = 0  # CC steps not yet nudged (see midi_nudge_abs)
+        self.midi_nudge_timer = None  # Recentres the knob of a feedback device when still (see midi_nudge_abs)
+        self.midi_cc_last = None  # Last absolute CC value, for a nudge trigger driven by an absolute CC (see midi_nudge_abs)
         self.midi_cc_debounce_timer = None
         self.osc_path = None  # OSC path to send value to
         self.graph_path = None  # Complex map of control to engine parameter
@@ -400,6 +407,29 @@ class zynthian_controller:
     def get_value(self):
         return self.value
 
+    def set_engine_range(self, value_min, value_max, value):
+        """Set the range and value the engine gives the controller now (see jalv engine: dynamic range).
+
+        value_min, value_max : Integer range, or None to make it a nudge trigger again (-1 / 0 / +1)
+        value : Current value (ignored for a nudge)
+        """
+        # The MIDI CC range follows the controller's range
+        self.midi_cc_val1 = self.midi_cc_val2 = None
+        self.value_mid = None
+        self.labels = self.ticks = None
+        self.label2value = self.value2label = None
+        self.range_reversed = False
+        if value_min is None:
+            self.engine_range = False
+            self.set_options({'is_trigger': True, 'value_min': -1, 'value_max': 1, 'value': 0, 'value_default': 0})
+        else:
+            self.engine_range = True
+            self.set_options({'is_trigger': False, 'value_min': int(value_min), 'value_max': int(value_max),
+                              'value': int(value), 'value_default': int(value)})
+        self.midi_nudge_acc = 0
+        self.midi_cc_last = None
+        self.send_feedback()
+
     def get_trigger_rest(self):
         """Value a trigger rests at between firings (its default, else its minimum)"""
         if self.value_default is None or isinstance(self.value_default, str):
@@ -656,8 +686,9 @@ class zynthian_controller:
         """
         state = {}
         try:
-            if self.is_trigger:
-                # A trigger has no value to keep: it rests at its default between firings
+            if self.is_trigger or self.engine_range:
+                # A trigger has no value to keep: it rests at its default between firings.
+                # An engine's range and value are the engine's: it has them again when it is loaded.
                 pass
             elif full:
                 if math.isnan(self.value):
@@ -669,9 +700,9 @@ class zynthian_controller:
         except:
             state['value'] = self.value
 
-        if self.midi_cc_val1 is not None and self.midi_cc_val1 != self.value_min:
+        if self.midi_cc_val1 is not None and self.midi_cc_val1 != self.value_min and not self.engine_range:
             state['midi_cc_val1'] = self.midi_cc_val1
-        if self.midi_cc_val2 is not None and self.midi_cc_val2 != self.value_max:
+        if self.midi_cc_val2 is not None and self.midi_cc_val2 != self.value_max and not self.engine_range:
             state['midi_cc_val2'] = self.midi_cc_val2
         if self.midi_cc_momentary_switch:
             state['midi_cc_momentary_switch'] = self.midi_cc_momentary_switch
@@ -693,6 +724,11 @@ class zynthian_controller:
         # CC mode not detected yet!
         if self.midi_cc_mode == -1:
             self.midi_cc_mode_detect(val)
+        # A nudge trigger has no absolute value: an absolute CC nudges it by its change
+        # (detection still running counts as absolute: a recentred knob reads the same either way)
+        if self.midi_cc_mode <= 0 and self.is_nudge_trigger():
+            self.midi_nudge_abs(val, send)
+            return
         # CC mode absolute
         if self.midi_cc_mode == 0:
             if self.range_reversed:
@@ -775,8 +811,53 @@ class zynthian_controller:
             return -1
         return 0
 
+    def midi_nudge_abs(self, val, send=True):
+        """Nudge a nudge trigger from an absolute CC: one nudge per MIDI_NUDGE_ABS_STEPS steps of the CC, either way.
+
+        Each value counts from the one before it. A device with feedback (e.g. an APC40 knob) is sent the centre (64)
+        once the knob has been still for MIDI_NUDGE_ABS_RECENTRE seconds (see zynthian_cc_feedback.midi_value), so it
+        can turn on for ever, as the endless knob it drives. Recentring only when still avoids counting moves that
+        crossed the recentre on the wire. A jump bigger than MIDI_NUDGE_ABS_MAX_JUMP (a stale value from before a
+        recentre, a fader picked up elsewhere) is not a move: it only sets where the next move counts from.
+        """
+        if self.range_reversed:
+            val = 127 - val
+        if self.midi_nudge_timer:
+            self.midi_nudge_timer.cancel()
+            self.midi_nudge_timer = None
+        last = self.midi_cc_last
+        if last is None and self.feedback is not None:
+            last = 64   # what the device was sent when it was bound
+        self.midi_cc_last = val
+        if self.feedback is not None:
+            self.midi_nudge_timer = Timer(MIDI_NUDGE_ABS_RECENTRE, self.midi_nudge_recentre)
+            self.midi_nudge_timer.daemon = True
+            self.midi_nudge_timer.start()
+        if last is None or val == last:
+            return
+        dval = val - last
+        if abs(dval) > MIDI_NUDGE_ABS_MAX_JUMP:
+            self.midi_nudge_acc = 0
+            return
+        if (dval > 0) != (self.midi_nudge_acc > 0):
+            self.midi_nudge_acc = 0   # a change of direction starts afresh
+        self.midi_nudge_acc += dval
+        n = int(self.midi_nudge_acc / MIDI_NUDGE_ABS_STEPS)
+        if n:
+            self.midi_nudge_acc -= n * MIDI_NUDGE_ABS_STEPS
+            self.nudge(n, send=send)
+
+    def midi_nudge_recentre(self):
+        """The knob is still: send the device the centre, so it can turn either way again"""
+        self.midi_nudge_timer = None
+        if self.feedback is not None and self.midi_cc_last != 64:
+            self.midi_cc_last = 64
+            self.midi_nudge_acc = 0
+            self.send_feedback()
+
     def midi_cc_mode_reset(self):
         self.midi_cc_mode = -1
+        self.midi_cc_last = None
 
     def midi_cc_mode_set(self, cc_mode):
         self.midi_cc_mode = cc_mode
