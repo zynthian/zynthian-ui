@@ -477,6 +477,12 @@ class zynthian_gui_midi_config(zynthian_gui_selector_info):
             else:
                 options[f"\u2610 MIDI Clock Source"] = ["MIDI_CLOCK/ON", [opt_info, "midi_input.png"]]
 
+            opt_info = "Toggle SysEx to chains.\n\nSend System Exclusive messages from this device to chains, e.g. to load patches from an editor.\nFollows input mode: active chain or all routed chains."
+            if lib_zyncore.zmip_get_flag_sysex(idev):
+                options[f"\u2612 SysEx to chains"] = ["SYSEX/OFF", [opt_info, "midi_input.png"]]
+            else:
+                options[f"\u2610 SysEx to chains"] = ["SYSEX/ON", [opt_info, "midi_input.png"]]
+
             """
             opt_info = "Route non real-time system messages from this device.\n\n"
             if lib_zyncore.zmip_get_flag_system(idev):
@@ -583,6 +589,10 @@ class zynthian_gui_midi_config(zynthian_gui_selector_info):
                             zynautoconnect.set_ext_clock_zmip(idev)
                         case "MIDI_CLOCK/OFF":
                             zynautoconnect.set_ext_clock_zmip(-1)
+                        case "SYSEX/ON":
+                            lib_zyncore.zmip_set_flag_sysex(idev, True)
+                        case "SYSEX/OFF":
+                            lib_zyncore.zmip_set_flag_sysex(idev, False)
                     """
                     case "MIDI_SYS/ON":
                         lib_zyncore.zmip_set_flag_system(idev, True)
