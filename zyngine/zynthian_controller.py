@@ -407,11 +407,13 @@ class zynthian_controller:
     def get_value(self):
         return self.value
 
-    def set_engine_range(self, value_min, value_max, value):
+    def set_engine_range(self, value_min, value_max, value, labels=None):
         """Set the range and value the engine gives the controller now (see jalv engine: dynamic range).
 
         value_min, value_max : Integer range, or None to make it a nudge trigger again (-1 / 0 / +1)
         value : Current value (ignored for a nudge)
+        labels : Dictionary of value labels (e.g. the scale points of the <sym>_set port): used when it labels every
+                 value of the range, so it shows as a selector (or a toggle) of those labels
         """
         # The MIDI CC range follows the controller's range
         self.midi_cc_val1 = self.midi_cc_val2 = None
@@ -421,11 +423,17 @@ class zynthian_controller:
         self.range_reversed = False
         if value_min is None:
             self.engine_range = False
-            self.set_options({'is_trigger': True, 'value_min': -1, 'value_max': 1, 'value': 0, 'value_default': 0})
+            self.set_options({'is_trigger': True, 'is_toggle': False, 'value_min': -1, 'value_max': 1, 'value': 0,
+                              'value_default': 0})
         else:
             self.engine_range = True
-            self.set_options({'is_trigger': False, 'value_min': int(value_min), 'value_max': int(value_max),
-                              'value': int(value), 'value_default': int(value)})
+            vmin, vmax = int(value_min), int(value_max)
+            options = {'is_trigger': False, 'is_toggle': False, 'value_min': vmin, 'value_max': vmax,
+                       'value': int(value), 'value_default': int(value)}
+            if labels and all(v in labels for v in range(vmin, vmax + 1)):
+                options['ticks'] = list(range(vmin, vmax + 1))
+                options['labels'] = [labels[v] for v in options['ticks']]
+            self.set_options(options)
         self.midi_nudge_acc = 0
         self.midi_cc_last = None
         self.send_feedback()

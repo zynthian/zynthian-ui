@@ -51,6 +51,7 @@ from zyngine.ctrlinfo import *
 class zynthian_engine_jalv_base(zynthian_engine):
 
     dyn_range_ctrls = {}  # Controllers with a dynamic range: their <sym>_set trigger controllers, indexed by symbol (see dyn_range_init)
+    dyn_range_labels = {}  # Labels of a trigger's values (its scale points), indexed by its symbol (see dyn_range_monitor)
 
     # ----------------------------------------------------------------------------
     # Initialization
@@ -339,6 +340,7 @@ class zynthian_engine_jalv_base(zynthian_engine):
     def get_lv2_controllers_dict(self):
         logging.info("Getting Controller List from LV2 Plugin ...")
         zctrls = {}
+        self.dyn_range_labels = {}
         self.bypass_zctrl = None
         ports = list(zynthian_lv2.get_plugin_ports(self.plugin_url))
         # A port designated lv2:enabled is the plugin's own bypass and takes precedence
@@ -399,6 +401,9 @@ class zynthian_engine_jalv_base(zynthian_engine):
                     if not vmin < vdef < vmax:
                         options['labels'] = ['trig']
                     zctrls[symbol] = zynthian_controller(self, symbol, options)
+                    # A trigger's scale points label its values: a <sym>_set's are the labels of <sym>'s dynamic range
+                    if len(info['scale_points']) > 1:
+                        self.dyn_range_labels[symbol] = {int(p['value']): p['label'] for p in info['scale_points']}
 
                 # If there is points info ...
                 elif len(info['scale_points']) > 1:
@@ -687,6 +692,7 @@ class zynthian_engine_jalv_base(zynthian_engine):
     # after it, for a control input <sym>:
     #   <sym>_val, <sym>_min, <sym>_max   control outputs: its value and range now (min == max: none, see below)
     #   <sym>_set                         a trigger input (pprops:trigger, resting below any range): sets the value
+    #                                     (its scale points, if any, label the values of a range they cover)
     # While there is a range, the controller of <sym> has it (absolute: the GUI encoders, MIDI CC and its feedback
     # follow the real value), and its changes are sent through <sym>_set. Without one, <sym> is what the plugin
     # declares (FM1Player: a nudge, -1 / 0 / +1). jalv -p prints the outputs (#MON>) when they change: no polling.
@@ -728,7 +734,7 @@ class zynthian_engine_jalv_base(zynthian_engine):
         if vmax > vmin:
             if not zctrl.engine_range or zctrl.value_min != vmin or zctrl.value_max != vmax:
                 logging.debug(f"Dynamic range '{symbol}' => {vmin}..{vmax} = {val}")
-                zctrl.set_engine_range(vmin, vmax, val)
+                zctrl.set_engine_range(vmin, vmax, val, self.dyn_range_labels.get(symbol + "_set"))
                 zctrl.dyn_range_hold = 0
             elif val != zctrl.value and monotonic() > zctrl.dyn_range_hold:
                 # The plugin's own change (its panel, a preset ...): show it, and send it to the devices bound to it
