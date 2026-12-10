@@ -62,6 +62,11 @@ TYPE_FOLDERS = {
     "files": "files",              # the file browser's folders (files/Samples, files/Audio, files/IRs, ...)
     "collections": "collections",  # the System collections, each with folders of its own
     "lv2": "presets/lv2",          # the user's LV2 preset bundles
+    "puredata": "presets/puredata",
+    "zynaddsubfx": "presets/zynaddsubfx",
+    "zynbanks": "zynbanks",
+    "sooperlooper": "presets/sooperlooper",
+    "sysex": "presets/sysex",
 }
 
 FILE_URI = "file://"
