@@ -5,7 +5,120 @@
 #
 # Zynthian Control Device Driver for "Akai APC mini mk2"
 # Target: Zynthian Vangelis (V5.x), zyngine/ctrldev framework
-# Version 1.2 (2026-12-08), tested on Zynthian V5.1 (Vangelis)
+# Version 2.2 (2026-12-10), tested on Zynthian V5.1 (Vangelis)
+# Changelog 2.2: Shift+Drum exits drum mode at ANY time, and the plain
+#   Drum / Note buttons are now full mode toggles. The 2.1 diagnostic log
+#   proved that a "drum announced while in drum mode" message is the
+#   user's Shift+Drum EXIT press whenever a Shift press is active or
+#   recent (the Shift note-on always arrives in driver-internal drum
+#   mode because the device sits in session mode). Previously a press
+#   within DRUM_ENTRY_GUARD seconds after entry was misread as a native
+#   slip and stabilized the user right back into drum mode. Now: Shift
+#   active/recent => exit; no Shift => native slip => stabilize. The
+#   plain Drum / Note buttons enter drum / note mode from the session
+#   launcher (matching the printed labels and the README table), so they
+#   can no longer launch phrase rows 6/7 by accident. Mode request
+#   lockout reduced 2.5 s => 1.5 s for snappier toggling.
+#
+# Version 2.1 (2026-12-10), tested on Zynthian V5.1 (Vangelis)
+# Changelog 2.1: Drum-mode EXIT via Shift+Drum. The 2.0 diagnostic log
+#   proved that while the driver holds the device in session mode for the
+#   quadrant colours (driver-internal drum mode), a second Shift+Drum is
+#   swallowed by the device SILENTLY: no mode announcement and no button
+#   note-on arrive (35 s of log silence while the user pressed the combo).
+#   The device's native combo state is desynced from the hardware mode our
+#   force-session SysEx set, so the combo becomes a no-op. Shift+Drum now
+#   works as a real TOGGLE whenever its button note-on does arrive, and
+#   raw SysEx + button note-on diagnostic logging records everything the
+#   device sends. Reliable drum-mode exits (verified on hardware): the
+#   plain Drum or Note button WITHOUT Shift, and Shift+Note (to note mode).
+#
+# Version 2.0 (2026-12-10), tested on Zynthian V5.1 (Vangelis)
+# Changelog 2.0: Mode switching is now driven by the device's own mode
+#   announcements. The 1.9 diagnostic log proved on real hardware that
+#   Shift+Drum and Shift+Note are consumed by the device's NATIVE
+#   firmware: the button note-ons never reach the driver, only the
+#   mode announcements do. Earlier versions therefore worked only by
+#   accident (blind announcement following) or fought the user's
+#   intent (re-asserting against wanted announcements). The driver now
+#   runs a small state machine on the announcements:
+#     session + note/drum announcement  => enter that play mode
+#     note + session/drum announcement  => switch accordingly
+#     drum + note announcement          => switch to note mode
+#     drum + drum shortly after entry   => native slip => stabilize
+#     drum + drum later                 => user pressed Shift+Drum
+#                                          again => exit to session
+#     drum + session shortly after one of our force-session SysEx
+#                                      => confirmation => repaint only
+#     drum + session later              => user toggled the device
+#                                          from native drum => exit
+#   Shift+Drum / Shift+Note therefore toggle as intended, because the
+#   hardware itself toggles natively and the driver follows it.
+# Version 1.9 (2026-12-10), tested on Zynthian V5.1 (Vangelis)
+# Changelog 1.9: Bounded mode re-assertion + diagnostic file log. The 1.8
+#   announcement handler could ping-pong with the device forever (device
+#   announces a deviating mode, driver re-asserts its target, device
+#   announces again, ...), permanently blocking the MIDI thread: after
+#   one failed switch attempt NOTHING responded anymore, not even the
+#   launcher. Re-asserts are now capped (MAX_REASSERTS per explicit user
+#   request); once the cap is reached, deviating announcements are
+#   ignored until the next user request, so the thread always frees
+#   itself. New diagnostic file log (/tmp/apc_mini_mk2_driver.log,
+#   written by _diag()) because the Vangelis GUI does not forward INFO
+#   logging to the journal: every mode request, change and device
+#   announcement is recorded for remote diagnosis.
+# Version 1.8 (2026-12-10), tested on Zynthian V5.1 (Vangelis)
+# Changelog 1.8: Toggleable, driver-authoritative mode switching WITH a
+#   debounce fix for the 1.6 entry problem. Mode entry can block the
+#   MIDI thread for a second while the drum lighting stabilizes; a
+#   second (impatient) press of Shift+Drum during that window used to
+#   toggle straight back out, which looked like "cannot enter drum
+#   mode". Mode requests are now debounced (MODE_REQUEST_LOCKOUT): every
+#   request within the lockout window after the previous one is ignored,
+#   so one deliberate press always lands in the requested mode. Press
+#   ONCE and give the driver a moment. Also: Shift+Drum and Shift+Note
+#   are toggles (pressing the combo again in the matching play mode
+#   returns to the session launcher), the driver never adopts a device
+#   mode announcement that deviates from its own target (the native
+#   hardware combos can no longer hijack the mode), and the
+#   stabilization is slightly faster (3 passes x 0.12s).
+# Version 1.7 (2026-12-10), SUPERSEDED by 1.8: Rollback of the 1.6
+#   changes to the proven 1.4 behavior - but that restores the original
+#   problem: the native Shift+Drum combo announcement keeps dragging the
+#   driver back into drum mode, so drum mode cannot be left via
+#   Shift+Drum and note mode cannot be entered from drum mode.
+# Version 1.6 (2026-12-10), SUPERSEDED: toggle + driver authority, but
+#   without the debounce a second press during the blocking window
+#   toggled straight back out (looked like broken mode entry).
+# Version 1.5 (2026-12-10), tested on Zynthian V5.1 (Vangelis)
+# Changelog 1.5: Drum mode now always lights ALL 64 pads in the quadrant
+#   colours, regardless of the instrument. The Eka Pads special case
+#   (only the lower-left 16 pads lit) was removed: the instrument
+#   detection could fail on chains loaded later, and with all 64 pads
+#   lit every pad visibly plays one of the 16 drum notes. New optional
+#   DRUM_LAYOUT constant: "mirror" (default, all quadrants play drum
+#   notes 36-51 like Ableton's drum rack) or "expand" (each quadrant
+#   plays its own 16-note block: lower-left 36-51, lower-right 52-67,
+#   upper-left 68-83, upper-right 84-99), so with an instrument that
+#   maps more notes (e.g. a bigger sfizz drum kit) each quadrant can
+#   address different sounds. The processor add/remove signal
+#   repaint was removed along with the instrument detection (the
+#   lighting no longer depends on the instrument).
+# Version 1.4 (2026-12-10), tested on Zynthian V5.1 (Vangelis)
+# Changelog 1.4: Robust drum-mode stabilization. Shift+Drum is also a NATIVE
+#   hardware combo: around the driver's request the device can slip into
+#   its native drum mode (clearing all pad LEDs) and can even swallow a
+#   single "back to session" SysEx while it is still processing the combo.
+#   A one-shot correction is therefore not enough (the colours used to
+#   appear only on the second press). The driver now repeats "force session
+#   mode + repaint" several times, spread over about a second, so the
+#   lighting converges no matter when the hardware interferes. The drum
+#   zone is also repainted when the Drum button is released (the native
+#   combo can complete on release) and after a session-mode announcement.
+# Changelog 1.3: Quadrant colours in drum mode. The four mirrored 4x4
+#   quadrants now glow each in their own dim colour: lower-left blue,
+#   lower-right red, upper-left green, upper-right yellow (pressed pads
+#   flash at full brightness in their quadrant colour).
 # Changelog 1.2: Instrument-aware drum zone lighting (blue). If the active
 #   chain runs a known 16-pad drum instrument (Eka Pads), all 16 pads of
 #   the lower-left quadrant light up immediately. With any other instrument
@@ -58,15 +171,25 @@
 #   Shift+Track 5-8:       Navigation: ARROW_UP / DOWN / LEFT / RIGHT
 #   Shift+Scene 8:         Stop all clips (all sequences)
 #   Shift+Pad:             Select chain & phrase, open pad editor
-#   Shift+Scene 6:         Drum mode: pads play the active chain (4x4 quadrants,
-#                          Ableton drum-rack style, notes 36-51). Instrument-
-#                          aware lighting: with Eka Pads on the active chain
-#                          all 16 pads of the lower-left quadrant light up;
-#                          with other instruments all 64 pads light up.
-#                          Pads flash at full brightness while held.
+#   Shift+Scene 6:         Drum mode: pads play the active chain (4x4
+#                          quadrants, Ableton drum-rack style). All 64 pads
+#                          light up in quadrant colours: lower-left blue,
+#                          lower-right red, upper-left green, upper-right
+#                          yellow; pressed pads flash at full brightness in
+#                          their quadrant colour. DRUM_LAYOUT selects the
+#                          note mapping: "mirror" = all quadrants play the
+#                          drum notes 36-51 (default), "expand" = each
+#                          quadrant plays its own 16-note block
+#                          (36-51 / 52-67 / 68-83 / 84-99).
 #   Shift+Scene 7:         Note mode: pads play chromatic notes on the active
 #                          chain (scale & octave configured on the device)
-#   Exit play modes:       Scene 6/7 without Shift, or Shift+Scene 1-5
+#   Exit play modes:       Scene 6/7 without Shift, Shift+Scene 1-5, or
+#                          Shift+Scene 6/7 again (the device's native combo
+#                          toggles the hardware; the driver follows the mode
+#                          announcement back to session). NOTE: Shift+Drum
+#                          and Shift+Note are consumed by the device's
+#                          native firmware, so the driver learns about these
+#                          switches from the device's mode announcements.
 #   Recording:             Notes played in drum/note mode also feed the step
 #                          sequencer record input (ZMOP_STEP), so pattern
 #                          recording captures them like hardware input
@@ -90,7 +213,7 @@
 # ******************************************************************************
 
 import logging
-from time import sleep
+from time import sleep, monotonic
 
 # Zynthian specific modules
 from zyngine.ctrldev.zynthian_ctrldev_base import *
@@ -172,13 +295,76 @@ DEV_MODE_DRUM = 2        # Drum mode: pads play drum notes (channel 10 input)
 # Base note of the 4x4 drum quadrants (36 = C1, GM "Bass Drum 1")
 DRUM_BASE_NOTE = 36
 
-# Drum mode LED zone: the 16 pads of the lower-left 4x4 quadrant play the
-# drum notes 36-51 used by 16-pad drum instruments (e.g. Eka Pads). They are
-# lit dim blue while idle and flash at full brightness while held; all
-# other pads stay dark.
-DRUM_ZONE_ROWS = 4         # Hardware rows 0-3 = bottom pad rows
-DRUM_ZONE_COLS = 4         # Hardware cols 0-3 = left pad columns
-COL_DRUM_PAD = 45          # blue: pad is assigned / used (palette velocity)
+# Drum mode LED zone: the pads play drum notes mirrored or expanded across
+# four identical 4x4 quadrants (see DRUM_LAYOUT). All 64 pads glow in their
+# quadrant's dim colour so the quadrants are visible at a glance: lower-left
+# blue, lower-right red, upper-left green, upper-right yellow. Pads flash
+# at full brightness in their quadrant colour while held.
+DRUM_ZONE_ROWS = 4         # Hardware rows 0-3 = bottom pad rows (quadrant edge)
+DRUM_ZONE_COLS = 4         # Hardware cols 0-3 = left pad columns (quadrant edge)
+COL_DRUM_PAD = 45          # blue (lower-left quadrant)
+COL_DRUM_PAD_LR = 72       # red (lower-right quadrant)
+COL_DRUM_PAD_UL = 33       # lime green (upper-left quadrant)
+COL_DRUM_PAD_UR = 13       # yellow (upper-right quadrant)
+
+# Drum mode note layout:
+#   "mirror" (default): all four quadrants play the drum notes 36-51
+#     (Ableton drum-rack style; the quadrants are mirrors of each other).
+#   "expand": each quadrant plays its own 16-note block:
+#     lower-left 36-51, lower-right 52-67, upper-left 68-83,
+#     upper-right 84-99. With an instrument that maps more notes
+#     (e.g. a bigger sfizz drum kit) each quadrant can address
+#     different sounds / kits.
+DRUM_LAYOUT = "mirror"
+
+# Mode request debounce: entering drum mode can block the MIDI thread for
+# about a second while the lighting stabilizes. A second press of the same
+# button during that window would toggle straight back out (which used to
+# look like "cannot enter the mode"). Mode requests closer together than
+# this many seconds are ignored - press ONCE and give the driver a moment.
+MODE_REQUEST_LOCKOUT = 1.5
+
+# Shift+Drum exit window: during driver-internal drum mode the device sits
+# in session mode, so the Shift button note-on always arrives. A drum
+# announcement while Shift is held or within this many seconds after a
+# Shift press is therefore the user's Shift+Drum EXIT combo; without a
+# Shift press it is a native slip (stabilize instead of exiting).
+SHIFT_COMBO_WINDOW = 1.0
+
+# Drum mode announcement guards: "drum announced while in drum mode" right
+# after entering is a native slip (stabilize), later it is the user's exit.
+# "session announced while in drum mode" right after one of our force-session
+# SysEx is a confirmation (repaint only), later it is the user's exit.
+DRUM_ENTRY_GUARD = 3.0
+FORCE_CONFIRM_WINDOW = 1.0
+
+# Diagnostic file log: the Vangelis GUI does not forward INFO logging to
+# the journal, so remote diagnosis writes a plain file we can cat via SSH.
+DIAG_LOG = "/tmp/apc_mini_mk2_driver.log"
+
+
+def _diag(msg):
+    """Append a timestamped line to the driver's diagnostic log file"""
+    try:
+        with open(DIAG_LOG, "a") as f:
+            f.write(f"{monotonic():12.2f} {msg}\n")
+    except Exception:
+        pass
+
+
+def get_drum_pad_colour(idx):
+    """Quadrant colour of drum pad <idx> (0 = bottom-left pad)
+
+    Lower-left quadrant => blue, lower-right => red, upper-left => green,
+    upper-right => yellow. Colour values are "apc" palette velocities from
+    zynthian_gui_config.LAUNCHER_COLOUR (blue 45, red 72, lime green 33,
+    yellow 13), matching the Zynbleton screen palette.
+    """
+    row = idx // 8  # 0 = bottom pad row
+    col = idx % 8
+    if row < DRUM_ZONE_ROWS:
+        return COL_DRUM_PAD if col < DRUM_ZONE_COLS else COL_DRUM_PAD_LR
+    return COL_DRUM_PAD_UL if col < DRUM_ZONE_COLS else COL_DRUM_PAD_UR
 
 # If the pad grid appears vertically flipped compared to the Zynbleton screen,
 # set this to True (see TODO / VERIFY ON HARDWARE above)
@@ -199,7 +385,10 @@ class zynthian_ctrldev_akai_apc_mini_mk2(zynthian_ctrldev_zynpad, zynthian_ctrld
     # hw_mode and _held_notes are CLASS attributes shared by all instances.
     hw_mode = DEV_MODE_SESSION  # Current device mode (session/note/drum)
     _held_notes = set()         # Notes held in drum/note play mode
-    _drum_all_pads = None       # Eka Pads detected during the last drum repaint
+    _last_mode_request = 0.0   # monotonic time of the last mode request (debounce)
+    _drum_entered_at = 0.0      # monotonic time of the last drum-mode entry
+    _last_force_at = 0.0        # monotonic time of the last force-session SysEx
+    _last_shift_on_at = 0.0     # monotonic time of the last Shift note-on
 
     # Function to initialise class
     def __init__(self, state_manager, idev_in, idev_out=None):
@@ -211,7 +400,6 @@ class zynthian_ctrldev_akai_apc_mini_mk2(zynthian_ctrldev_zynpad, zynthian_ctrld
         self.fader_mode = FADER_MODE_VOLUME
         self._pad_playing = [[False] * self.cols for _ in range(self.rows)]
         self._fader_mode_btn = None    # Track button index lit as fader mode indicator
-        self._sig_chain_man = []       # Chain-manager subsignals we registered for
         # hw_mode & _held_notes are shared class attributes (see class body)
 
     # --------------------------------------------------------------------------
@@ -233,8 +421,12 @@ class zynthian_ctrldev_akai_apc_mini_mk2(zynthian_ctrldev_zynpad, zynthian_ctrld
         notes on the active chain; the hardware then manages its own pad LEDs.
         """
         if mode == self.hw_mode:
+            _diag(f"set_hw_mode {mode} == current, ignored")
             return
+        _diag(f"set_hw_mode {self.__class__.hw_mode} -> {mode}")
         self.__class__.hw_mode = mode  # Class attribute => syncs all port instances
+        if mode == DEV_MODE_DRUM:
+            self.__class__._drum_entered_at = monotonic()
         # Release any notes still held from the previous mode
         for note in list(self._held_notes):
             self.play_note_off(note)
@@ -248,12 +440,12 @@ class zynthian_ctrldev_akai_apc_mini_mk2(zynthian_ctrldev_zynpad, zynthian_ctrld
             logging.info(f"APC mini mk2: {name} mode - pads play the active chain")
             if mode == DEV_MODE_DRUM:
                 # The device's hardware mode switches can clear the pad LEDs
-                # at unpredictable moments during the transition, so repaint
-                # several times with short pauses until the lighting sticks
+                # at unpredictable moments during and after the transition,
+                # and a single "back to session" SysEx can be swallowed while
+                # the device is still processing the native Shift+Drum combo.
+                # Repeat force+repaint spread out over ~1s until it sticks.
                 sleep(0.1)
-                for _ in range(3):
-                    self.refresh_drum_leds()
-                    sleep(0.12)
+                self.stabilize_drum_leds()
 
     def request_hw_mode(self, mode):
         """Switch the device to session / note / drum mode via SysEx
@@ -263,7 +455,19 @@ class zynthian_ctrldev_akai_apc_mini_mk2(zynthian_ctrldev_zynpad, zynthian_ctrld
         mode with the proven LED feedback channel/velocity semantics). Pads
         then arrive as session notes 0-63 and are translated to drum notes.
         Note mode uses the device's native note mode as before.
+
+        Mode requests are debounced (MODE_REQUEST_LOCKOUT): mode entry can
+        block the MIDI thread for a second while the drum lighting
+        stabilizes, and a second impatient press during that window would
+        otherwise toggle straight back out.
         """
+        now = monotonic()
+        if now - self.__class__._last_mode_request < MODE_REQUEST_LOCKOUT:
+            logging.debug("APC mini mk2: mode request debounced")
+            _diag(f"request mode={mode} DEBOUNCED")
+            return
+        self.__class__._last_mode_request = now
+        _diag(f"request mode={mode}")
         if mode == DEV_MODE_DRUM:
             self.send_sysex(bytes.fromhex("62 00 01 00"))  # keep device in session mode
         else:
@@ -324,88 +528,74 @@ class zynthian_ctrldev_akai_apc_mini_mk2(zynthian_ctrldev_zynpad, zynthian_ctrld
 
         In the driver-internal drum mode the pads arrive as session notes
         0-63 (native-mode pads >= 0x40 on channel 10 are still accepted).
-        The 8x8 matrix splits into four identical 4x4 quadrants; the visible
-        drum zone is the lower-left one (lit by refresh_drum_leds). All pads
-        play the drum notes 36-51 used by 16-pad drum instruments (Eka Pads).
+        The 8x8 matrix splits into four identical 4x4 quadrants. Depending
+        on DRUM_LAYOUT the quadrants either all play the drum notes 36-51
+        ("mirror", default) or each quadrant plays its own 16-note block
+        ("expand": 36-51 / 52-67 / 68-83 / 84-99). All pads are lit in
+        their quadrant's colour (see get_drum_pad_colour).
         """
         idx = note - 0x40 if note >= 0x40 else note  # Pad index, 0 = bottom-left
         if not 0 <= idx < 64:
             return
         row = idx // 8  # 0 = bottom pad row
         col = idx % 8
-        dnote = DRUM_BASE_NOTE + (row % 4) * 4 + (col % 4)
+        if DRUM_LAYOUT == "expand":
+            # Quadrant note blocks: lower-left 36-51, lower-right 52-67,
+            # upper-left 68-83, upper-right 84-99
+            q = (2 if row >= DRUM_ZONE_ROWS else 0) + (1 if col >= DRUM_ZONE_COLS else 0)
+            dnote = DRUM_BASE_NOTE + q * 16 + (row % 4) * 4 + (col % 4)
+        else:
+            # All quadrants mirror the drum notes 36-51
+            dnote = DRUM_BASE_NOTE + (row % 4) * 4 + (col % 4)
         if vel > 0:
             self.play_note_on(dnote, vel)
-            # Self-correction: if the active chain's instrument changed since
-            # the last drum repaint (e.g. an instrument was loaded into the
-            # active chain while drum mode was already running), repaint now
-            # so the lighting always matches the active instrument
-            if self.chain_uses_eka_pads() != self.__class__._drum_all_pads:
-                self.refresh_drum_leds()
-            # Flash the pressed pad at full brightness. The idle lighting is
-            # painted exclusively by refresh_drum_leds (Eka Pads => the 16
-            # pads of the lower-left quadrant, other instruments => all 64
-            # pads), so no extra pad LEDs are touched here.
+            # Flash the pressed pad at full brightness in its quadrant colour.
+            # The idle lighting is painted exclusively by refresh_drum_leds
+            # (all 64 pads in their quadrant colours), so no extra pad LEDs
+            # are touched here.
             if self.idev_out is not None:
-                lib_zyncore.dev_send_note_on(self.idev_out, CHAN_LED_SOLID, idx, COL_DRUM_PAD)
+                lib_zyncore.dev_send_note_on(self.idev_out, CHAN_LED_SOLID, idx, get_drum_pad_colour(idx))
         else:
             self.play_note_off(dnote)
             # Restore idle lighting of the pressed pad: its drum note was just
-            # played, so it stays lit dim; the mirrors keep their state
+            # played, so it stays lit dim in its quadrant colour; the mirrors
+            # keep their state
             if self.idev_out is not None:
-                lib_zyncore.dev_send_note_on(self.idev_out, CHAN_LED_DIM, idx, COL_DRUM_PAD)
-
-    def chain_uses_eka_pads(self):
-        """True if the active chain runs the Eka Pads drum sampler
-
-        Detects the plugin by its LV2 URI / display name on any processor
-        of the active chain (plugin URI: http://dmtry3.github.io/zynthian-eka/pads).
-        """
-        try:
-            chain = self.chain_manager.active_chain
-            if chain is None:
-                return False
-            for proc in chain.get_processors():
-                for getter in (
-                    lambda: proc.engine_info.get("uri", ""),
-                    lambda: proc.get_plugin_uri(),
-                    lambda: proc.get_name(),
-                    lambda: proc.engine.name,
-                ):
-                    try:
-                        s = str(getter() or "").lower()
-                    except:
-                        continue
-                    if "eka" in s and "pads" in s:
-                        return True
-        except:
-            pass
-        return False
+                lib_zyncore.dev_send_note_on(self.idev_out, CHAN_LED_DIM, idx, get_drum_pad_colour(idx))
 
     def refresh_drum_leds(self):
-        """Light the drum zone according to the active instrument
+        """Light all 64 pads in their quadrant's dim colour
 
-        With a known 16-pad drum instrument (Eka Pads) on the active chain,
-        the 16 pads of the lower-left quadrant light up (the canonical
-        zone). With any other instrument (e.g. a sfizz drum kit) all 64
-        pads light up dim blue: every pad plays one of the 16 drum notes,
-        mirrored across the four quadrants.
+        The lighting is independent of the active instrument: every pad
+        plays one of the drum notes (mirrored or expanded across the four
+        quadrants, see DRUM_LAYOUT), so all 64 pads are always lit. Each
+        quadrant glows in its own dim colour (lower-left blue, lower-right
+        red, upper-left green, upper-right yellow).
         """
         if self.idev_out is None:
             return
-        all_pads = self.chain_uses_eka_pads()
-        self.__class__._drum_all_pads = all_pads  # Cache for self-correction
         for idx in range(0x40):
-            row = idx // 8  # 0 = bottom pad row
-            col = idx % 8
-            if all_pads:
-                lit = row < DRUM_ZONE_ROWS and col < DRUM_ZONE_COLS
-            else:
-                lit = True
-            if lit:
-                lib_zyncore.dev_send_note_on(self.idev_out, CHAN_LED_DIM, idx, COL_DRUM_PAD)
-            else:
-                lib_zyncore.dev_send_note_on(self.idev_out, 0, idx, 0)
+            lib_zyncore.dev_send_note_on(self.idev_out, CHAN_LED_DIM, idx, get_drum_pad_colour(idx))
+
+    def stabilize_drum_leds(self, passes=3, delay=0.12):
+        """Force session mode + repaint the drum zone until the lighting sticks
+
+        Shift+Drum is also a NATIVE hardware combo: around the driver's
+        request the device can slip into its native drum mode (clearing
+        all pad LEDs) and it can even swallow a single "back to session"
+        SysEx while it is still processing the combo. A one-shot
+        correction is therefore not enough. This repeats the pair
+        (force session mode, repaint), spaced out over about a second:
+        once the hardware has really settled in session mode, the
+        trailing repaints persist and the quadrant colours stay visible.
+        """
+        for _ in range(passes):
+            self.__class__._last_force_at = monotonic()
+            self.send_sysex(bytes.fromhex("62 00 01 00"))
+            sleep(delay)
+            self.refresh_drum_leds()
+            sleep(delay)
+        _diag("stabilize done")
 
     # --------------------------------------------------------------------------
     # Driver lifecycle
@@ -429,47 +619,12 @@ class zynthian_ctrldev_akai_apc_mini_mk2(zynthian_ctrldev_zynpad, zynthian_ctrld
         self.set_scroll_mode(SCROLL_MODE_GUI_SEL)
         super().init()
         self.refresh_track_leds()
-        # Repaint the drum zone when processors are added to / removed from
-        # chains (e.g. an instrument is loaded into the active chain while
-        # drum mode is running). Signal names verified on ZynthianOS Vangelis:
-        # zynsigman.S_PROCESSOR + SS_ADD_PROCESSOR / SS_REMOVE_PROCESSOR.
-        # Guarded: if a signal does not exist in this framework version, it
-        # is simply skipped.
-        try:
-            from zyngine.zynthian_signal_manager import zynsigman
-            if hasattr(zynsigman, "S_PROCESSOR"):
-                for ss_name in ("SS_ADD_PROCESSOR", "SS_REMOVE_PROCESSOR"):
-                    ss = getattr(zynsigman, ss_name, None)
-                    if ss is not None:
-                        try:
-                            zynsigman.register(zynsigman.S_PROCESSOR, ss, self.cb_processor_signal)
-                            self._sig_chain_man.append(ss)
-                        except Exception:
-                            pass
-        except Exception:
-            pass
-
-    def cb_processor_signal(self, signal=None, subsignal=None, **kwargs):
-        """Processor added / removed: repaint the drum zone so the lighting
-        matches the active chain's instrument (e.g. Eka Pads just loaded)"""
-        if self.__class__.hw_mode == DEV_MODE_DRUM:
-            self.refresh_drum_leds()
 
     def end(self):
         self._shift = False
         self._fader_mode_btn = None
         for note in list(self._held_notes):  # Release held play-mode notes
             self.play_note_off(note)
-        try:
-            from zyngine.zynthian_signal_manager import zynsigman
-            for ss in self._sig_chain_man:
-                try:
-                    zynsigman.unregister(zynsigman.S_PROCESSOR, ss)
-                except Exception:
-                    pass
-        except Exception:
-            pass
-        self._sig_chain_man = []
         super().end()  # Base classes switch LEDs off and unregister signals
 
     # --------------------------------------------------------------------------
@@ -605,9 +760,6 @@ class zynthian_ctrldev_akai_apc_mini_mk2(zynthian_ctrldev_zynpad, zynthian_ctrld
         super().on_active_chain(active_chain_id)
         if self.track_mode == TRACK_MODE_SELECT:
             self.refresh_track_leds()
-        if self.hw_mode == DEV_MODE_DRUM:
-            # Repaint the drum zone for the newly active chain / instrument
-            self.refresh_drum_leds()
 
     # --------------------------------------------------------------------------
     # Mixer signal feedback
@@ -698,21 +850,98 @@ class zynthian_ctrldev_akai_apc_mini_mk2(zynthian_ctrldev_zynpad, zynthian_ctrld
         # SysEx
         if ev[0] == 0xF0:
             logging.info(f"APC mini mk2 SysEx => {ev.hex(' ')}")
+            _diag(f"sysex in {ev.hex(' ')}")
             try:
                 # Mode change announcement: F0 47 7F 4F 62 00 01 <mode> F7
                 if len(ev) >= 9 and ev[4] == 0x62 and ev[5] == 0x00 and ev[6] == 0x01:
-                    # Device changed its mode (user pressed Shift+Drum/Note, etc.)
-                    # In the driver-internal drum mode the device is deliberately
-                    # kept in session mode. The device's hardware mode switch
-                    # (Shift+Drum is also a native device combo) clears all pad
-                    # LEDs, so the drum zone is repainted as soon as the device
-                    # confirms it is (back) in session mode.
-                    if self.hw_mode == DEV_MODE_DRUM and ev[7] == DEV_MODE_SESSION:
-                        logging.debug("APC mini mk2: device back in session mode "
-                                      "(driver-internal drum mode) => repaint drum zone")
-                        self.refresh_drum_leds()
-                    else:
-                        self.set_hw_mode(ev[7])
+                    # Mode change announcement: F0 47 7F 4F 62 00 01 <mode> F7
+                    # IMPORTANT (verified with the diagnostic log on real
+                    # hardware): Shift+Drum / Shift+Note are consumed by the
+                    # device's NATIVE firmware. The button note-ons never
+                    # reach the driver; the only reliable signal is the mode
+                    # announcement the device sends when its native combo
+                    # switches the mode. The driver therefore drives its
+                    # state machine FROM the announcements:
+                    #   session + note/drum announcement  => enter that mode
+                    #   note + session/drum announcement   => switch
+                    #   drum + note announcement           => switch to note
+                    #   drum + drum while Shift is held or
+                    #        recent                       => user's Shift+Drum
+                    #        EXIT => back to the session launcher
+                    #   drum + drum without Shift         => native slip =>
+                    #        stabilize (force back to session + repaint)
+                    #   drum + session shortly after one of our force-session
+                    #        SysEx => confirmation => repaint only
+                    #   drum + session later               => user toggled
+                    #        the device from native drum => exit
+                    ev7 = ev[7]
+                    hw = self.__class__.hw_mode
+                    now = monotonic()
+                    _diag(f"announcement mode={ev7} hw={hw}")
+                    if hw == DEV_MODE_SESSION:
+                        if ev7 in (DEV_MODE_NOTE, DEV_MODE_DRUM):
+                            # Native combo entered a play mode: follow it
+                            self.set_hw_mode(ev7)
+                    elif hw == DEV_MODE_NOTE:
+                        if ev7 in (DEV_MODE_SESSION, DEV_MODE_DRUM):
+                            # Native combo left note mode: follow it
+                            self.set_hw_mode(ev7)
+                    elif hw == DEV_MODE_DRUM:
+                        if ev7 == DEV_MODE_NOTE:
+                            # Shift+Note while in drum mode: switch to note
+                            self.set_hw_mode(DEV_MODE_NOTE)
+                        elif ev7 == DEV_MODE_DRUM:
+                            # Verified with the 2.1 diagnostic log: during
+                            # driver-internal drum mode the device sits in
+                            # session mode, so the Shift note-on ALWAYS
+                            # arrives and marks this announcement as the
+                            # user's Shift+Drum EXIT combo - at any time,
+                            # even right after entering drum mode. Without
+                            # a Shift press it is a native slip.
+                            shifted = (self._shift or
+                                       now - self.__class__._last_shift_on_at < SHIFT_COMBO_WINDOW)
+                            if shifted:
+                                # User pressed Shift+Drum while in drum
+                                # mode: exit to the session launcher.
+                                logging.info("APC mini mk2: Shift+Drum exit "
+                                             "=> session launcher")
+                                _diag("drum exit (shift combo) -> session")
+                                self.send_sysex(bytes.fromhex("62 00 01 00"))
+                                self.set_hw_mode(DEV_MODE_SESSION)
+                            elif now - self.__class__._drum_entered_at < DRUM_ENTRY_GUARD:
+                                # Native slip right after entering drum mode:
+                                # force the device back to session + repaint
+                                logging.info("APC mini mk2: device slipped into native "
+                                             "drum mode => stabilizing session mode")
+                                _diag("native slip -> stabilize")
+                                self.stabilize_drum_leds()
+                            else:
+                                # Late drum announcement without Shift: the
+                                # device re-applied its native combo state.
+                                # Treat it as an exit so the user is never
+                                # trapped in drum mode.
+                                logging.info("APC mini mk2: Shift+Drum exit "
+                                             "=> session launcher")
+                                _diag("drum exit (late, no shift) -> session")
+                                self.send_sysex(bytes.fromhex("62 00 01 00"))
+                                self.set_hw_mode(DEV_MODE_SESSION)
+                        else:  # ev7 == DEV_MODE_SESSION
+                            if now - self.__class__._last_force_at < FORCE_CONFIRM_WINDOW:
+                                # Our own force-session SysEx was confirmed:
+                                # repaint the drum zone only, stay in drum mode
+                                logging.debug("APC mini mk2: session confirmed "
+                                              "(driver-internal drum mode) => repaint drum zone")
+                                for _ in range(2):
+                                    self.refresh_drum_leds()
+                                    sleep(0.12)
+                            else:
+                                # No recent force of ours: the user toggled
+                                # the device (from native drum) to session
+                                # => exit drum mode
+                                logging.info("APC mini mk2: device back in session "
+                                             "=> exit drum mode")
+                                _diag("drum exit (session announce) -> session")
+                                self.set_hw_mode(DEV_MODE_SESSION)
                 # Introduction response: current fader values (informational)
                 elif len(ev) >= 16 and ev[4] == 0x61:
                     logging.debug(f"APC mini mk2 fader values: {list(ev[7:16])}")
@@ -753,6 +982,10 @@ class zynthian_ctrldev_akai_apc_mini_mk2(zynthian_ctrldev_zynpad, zynthian_ctrld
 
         elif evtype == 0x9 and val > 0:
             # Note on
+            if note >= 0x40:
+                # Track / Scene / Shift buttons: log for remote diagnosis.
+                # (Pads 0-63 are NOT logged - they would flood the file.)
+                _diag(f"note-on {note:#04x} chan={chan} val={val}")
             # Drum / note play modes: pads play notes on the active chain
             if self.hw_mode != DEV_MODE_SESSION:
                 if self.hw_mode == DEV_MODE_DRUM and note < 0x40:
@@ -835,10 +1068,22 @@ class zynthian_ctrldev_akai_apc_mini_mk2(zynthian_ctrldev_zynpad, zynthian_ctrld
                             # Select the Track buttons function
                             self.set_track_mode(idx)
                     elif idx == 5:
-                        # Shift + Drum: pads play drum notes on the active chain
-                        self.request_hw_mode(DEV_MODE_DRUM)
+                        # Shift + Drum: pads play drum notes on the active
+                        # chain. NOTE: on real hardware this combo is usually
+                        # consumed by the device's native firmware, so the
+                        # button note never arrives here; the driver then
+                        # follows the device's mode announcement (see
+                        # midi_event). This request is only a fallback.
+                        # If the note-on DOES arrive while we are already in
+                        # drum mode, it is the user's EXIT press: go back to
+                        # the session launcher (real toggle semantics).
+                        if self.hw_mode == DEV_MODE_DRUM:
+                            self.request_hw_mode(DEV_MODE_SESSION)
+                        else:
+                            self.request_hw_mode(DEV_MODE_DRUM)
                     elif idx == 6:
-                        # Shift + Note: pads play chromatic notes on the active chain
+                        # Shift + Note: pads play chromatic notes on the
+                        # active chain. Native-combo fallback, see above.
                         self.request_hw_mode(DEV_MODE_NOTE)
                     elif idx == 7:
                         # Stop all clips: stop every sequence
@@ -846,9 +1091,20 @@ class zynthian_ctrldev_akai_apc_mini_mk2(zynthian_ctrldev_zynpad, zynthian_ctrld
                             for phrase in range(self.zynseq.phrases):
                                 self.zynseq.libseq.setPlayState(
                                     self.zynseq.scene, phrase, midi_chan, zynseq.SEQ_STOPPING)
-                elif self.hw_mode != DEV_MODE_SESSION and idx in (5, 6):
-                    # Drum / Note button without Shift: back to session mode
-                    self.request_hw_mode(DEV_MODE_SESSION)
+                elif idx in (5, 6):
+                    # Drum / Note button without Shift: direct mode toggles.
+                    # From the session launcher they enter drum / note mode
+                    # (matching the printed labels and the README table); in
+                    # a play mode the same button returns to the launcher.
+                    # This is the RELIABLE exit (verified on hardware):
+                    # during driver-internal drum mode the device is held in
+                    # session mode, so plain button note-ons always arrive.
+                    # It also prevents accidental launches of phrase rows
+                    # 6/7 (which used to make the Drum LED blink green).
+                    if self.hw_mode == DEV_MODE_SESSION:
+                        self.request_hw_mode(DEV_MODE_DRUM if idx == 5 else DEV_MODE_NOTE)
+                    else:
+                        self.request_hw_mode(DEV_MODE_SESSION)
                 else:
                     # Launch the phrase (scene row)
                     phrase = idx + self.scroll_v
@@ -857,6 +1113,7 @@ class zynthian_ctrldev_akai_apc_mini_mk2(zynthian_ctrldev_zynpad, zynthian_ctrld
 
             elif note == BTN_SHIFT:
                 self._shift = True
+                self.__class__._last_shift_on_at = monotonic()
 
             return True
 
@@ -872,6 +1129,11 @@ class zynthian_ctrldev_akai_apc_mini_mk2(zynthian_ctrldev_zynpad, zynthian_ctrld
                 elif note < 0x60:
                     self.play_note_off(note)
                     return True
+            # Releasing the Drum button (Scene 6) can complete the native
+            # hardware combo; the device may clear the pad LEDs right after
+            # the release => repaint the drum zone
+            if self.__class__.hw_mode == DEV_MODE_DRUM and note == BTN_SCENE_1 + 5:
+                self.refresh_drum_leds()
             if note == BTN_SHIFT:
                 self._shift = False
                 if self._fader_mode_btn is not None:
