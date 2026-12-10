@@ -863,7 +863,7 @@ class zynthian_processor:
         for symbol in self.controllers_dict:
             state['controllers'][symbol] = self.controllers_dict[symbol].get_state()
         # files under a data root are named by the root, so the state moves with them (zynthian_portable_path)
-        return zynthian_portable_path.portable_state(state)
+        return zynthian_portable_path.portable_state(state, zynthian_portable_path.path_symbols(self.controllers_dict))
 
     def set_state(self, state):
         """Configure processor from state model dictionary
@@ -873,7 +873,7 @@ class zynthian_processor:
 
         self.set_state_flag = True
         # a portable path read under the current roots; an older snapshot's absolute path kept or mapped onto them
-        state = zynthian_portable_path.resolved_state(state)
+        state = zynthian_portable_path.resolved_state(state, zynthian_portable_path.path_symbols(self.controllers_dict))
         try:
             self.engine.set_state_pre(self)
         except:

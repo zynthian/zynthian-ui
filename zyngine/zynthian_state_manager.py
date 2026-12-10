@@ -1744,7 +1744,8 @@ class zynthian_state_manager:
             for symbol, zctrl in processor.controllers_dict.items():
                 processor_state["controllers"][symbol] = zctrl.get_state()
             # files under a data root are named by the root, so the snapshot moves with them (zynthian_portable_path)
-            processor_states[id] = zynthian_portable_path.portable_state(processor_state)
+            processor_states[id] = zynthian_portable_path.portable_state(
+                processor_state, zynthian_portable_path.path_symbols(processor.controllers_dict))
         if processor_states:
             self.zs3[zs3_id]["processors"] = processor_states
 
