@@ -56,6 +56,7 @@ from zyngine.zynthian_ctrldev_manager import zynthian_ctrldev_manager
 from zyngine.zynthian_audio_recorder import zynthian_audio_recorder
 from zyngine.zynthian_legacy_snapshot import zynthian_legacy_snapshot, SNAPSHOT_SCHEMA_VERSION
 from zyngine import zynthian_midi_filter
+from zyngine import zynthian_portable_path
 
 from zyngui import zynthian_gui_config
 
@@ -1742,7 +1743,8 @@ class zynthian_state_manager:
             # Add controllers
             for symbol, zctrl in processor.controllers_dict.items():
                 processor_state["controllers"][symbol] = zctrl.get_state()
-            processor_states[id] = processor_state
+            # files under a data root are named by the root, so the snapshot moves with them (zynthian_portable_path)
+            processor_states[id] = zynthian_portable_path.portable_state(processor_state)
         if processor_states:
             self.zs3[zs3_id]["processors"] = processor_states
 

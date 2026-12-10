@@ -31,6 +31,7 @@ import traceback
 # Zynthian specific modules
 from zyncoder.zyncore import lib_zyncore
 from zyngine.zynthian_signal_manager import *
+from zyngine import zynthian_portable_path
 
 class zynthian_processor:
 
@@ -861,7 +862,8 @@ class zynthian_processor:
         # Get controller values
         for symbol in self.controllers_dict:
             state['controllers'][symbol] = self.controllers_dict[symbol].get_state()
-        return state
+        # files under a data root are named by the root, so the state moves with them (zynthian_portable_path)
+        return zynthian_portable_path.portable_state(state)
 
     def set_state(self, state):
         """Configure processor from state model dictionary
@@ -870,6 +872,8 @@ class zynthian_processor:
         """
 
         self.set_state_flag = True
+        # a portable path read under the current roots; an older snapshot's absolute path kept or mapped onto them
+        state = zynthian_portable_path.resolved_state(state)
         try:
             self.engine.set_state_pre(self)
         except:
