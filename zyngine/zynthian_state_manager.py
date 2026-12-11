@@ -1396,13 +1396,18 @@ class zynthian_state_manager:
             zs3_state["restore_midi_learn"] = not zs3_state.get("restore_midi_learn", False)
             return
         try:
-            tstate = zs3_state[type][int(id)]
+            proc_id = int(id)
+            tstate = zs3_state[type][proc_id]
         except:
             return
         try:
             tstate["restore"] = not tstate["restore"]
         except:
-            tstate["restore"] = False
+            if type == "processors" and proc_id == ALSA_ID:
+                # No override yet: invert the global default
+                tstate["restore"] = not zynthian_gui_config.snapshot_mixer_settings
+            else:
+                tstate["restore"] = False
 
 
     def load_zs3(self, zs3_id, autoconnect=True):
@@ -1506,13 +1511,18 @@ class zynthian_state_manager:
         if "processors" in zs3_state:
             for proc_id, proc_state in zs3_state["processors"].items():
                 try:
+                    id = int(proc_id)
+                except (TypeError, ValueError):
+                    logging.error(f"Invalid processor ID in ZS3 state: {proc_id}")
+                    continue
+                try:
                     restore_flag = proc_state["restore"]
                 except:
-                    restore_flag = True
+                    # Audio levels use the global setting unless this ZS3 has an override
+                    restore_flag = zynthian_gui_config.snapshot_mixer_settings if id == ALSA_ID else True
                 if not restore_flag:
                     continue
                 try:
-                    id = int(proc_id)
                     processor = self.chain_manager.processors[id]
                     if id < 0 or processor.chain_id in restored_chains:
                         self.set_busy_details(f"restoring {processor.get_basepath()} state")
@@ -1598,6 +1608,15 @@ class zynthian_state_manager:
         except:
             return len(self.zs3)
 
+    @staticmethod
+    def is_global_proc_id(proc_id):
+        """True for global processors with their own restore option in ZS3s (audio levels, audio player, tempo...)"""
+        try:
+            proc_id = int(proc_id)
+        except (TypeError, ValueError):
+            return False
+        return proc_id < 0 and proc_id != MAIN_MIXBUS_ID
+
     def save_zs3(self, zs3_id=None, title=None):
         """Store current state as ZS3
 
@@ -1622,7 +1641,7 @@ class zynthian_state_manager:
                 title = f"ZS3-{index}"
 
         # Store persistent config
-        omit_processors = []
+        restore_flags = {}  # Restore options of processors => {proc_id: bool}. Absent: default.
         omit_chains = []
         restore_midi_learn = False
         note = ""
@@ -1630,14 +1649,22 @@ class zynthian_state_manager:
             zs3 = self.zs3[zs3_id]
             if "processors" in zs3:
                 for proc_id, proc in zs3["processors"].items():
-                    if "restore" in proc and not proc["restore"]:
-                        omit_processors.append(proc_id)
+                    # Keep explicit True too: the default of global processors (e.g. audio levels) may be False
+                    if "restore" in proc:
+                        restore_flags[proc_id] = proc["restore"]
             if "chains" in zs3:
                 for chain_id, chain in zs3["chains"].items():
                     if "restore" in chain and not chain["restore"]:
                         omit_chains.append(chain_id)
             restore_midi_learn = zs3.get("restore_midi_learn", False)
             note = zs3.get("note", "")
+        # ZS3-0 (last state) restores the global processors (e.g. audio levels) like the last loaded ZS3
+        if zs3_id == "zs3-0" and self.last_zs3_id != "zs3-0" and self.last_zs3_id in self.zs3:
+            for proc_id in [pid for pid in restore_flags if self.is_global_proc_id(pid)]:
+                del restore_flags[proc_id]
+            for proc_id, proc in self.zs3[self.last_zs3_id].get("processors", {}).items():
+                if "restore" in proc and self.is_global_proc_id(proc_id):
+                    restore_flags[proc_id] = proc["restore"]
 
         # Initialise zs3
         self.zs3[zs3_id] = {
@@ -1701,8 +1728,8 @@ class zynthian_state_manager:
                 "current_screen_index": processor.current_screen_index
             }
 
-            if id in omit_processors:
-                processor_state["restore"] = False
+            if id in restore_flags:
+                processor_state["restore"] = restore_flags[id]
 
             # Add controllers
             for symbol, zctrl in processor.controllers_dict.items():
