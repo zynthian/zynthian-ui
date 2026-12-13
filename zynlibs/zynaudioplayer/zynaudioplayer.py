@@ -391,7 +391,7 @@ def get_info(filename, itype):
     try:
         return libaudioplayer.get_file_info(bytes(filename, "utf-8"), itype).decode("utf-8")
     except:
-        logging.error("get_info failed for type", itype)
+        logging.error(f"get_info failed for type {itype}")
         return ""
 
 # Get info from file metadata
