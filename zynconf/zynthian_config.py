@@ -28,7 +28,7 @@ import psutil
 import logging
 from time import sleep
 from stat import S_IWUSR
-from shutil import copyfile
+from shutil import copyfile, copymode
 from subprocess import check_output
 
 # -------------------------------------------------------------------------------
@@ -227,6 +227,38 @@ def load_config(set_env=True, fpath=None):
     return config
 
 
+def write_file_atomic(fpath, content):
+    """Replace a file's content atomically: a power loss while writing leaves the old
+    file or the new one, never an empty or truncated one. Keeps the file's mode."""
+    fpath = os.path.realpath(fpath)
+    tmp_fpath = f"{fpath}.tmp"
+    try:
+        with open(tmp_fpath, 'w') as f:
+            f.write(content)
+            f.flush()
+            os.fsync(f.fileno())
+        try:
+            copymode(fpath, tmp_fpath)
+        except FileNotFoundError:
+            pass
+        os.replace(tmp_fpath, fpath)
+    except BaseException:
+        try:
+            os.remove(tmp_fpath)
+        except OSError:
+            pass
+        raise
+    # Make the rename itself durable
+    try:
+        dir_fd = os.open(os.path.dirname(fpath), os.O_RDONLY)
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
+    except OSError:
+        pass
+
+
 def save_config(config, updsys=False, fpath=None):
     global config_fpath
     if not fpath:
@@ -267,10 +299,7 @@ def save_config(config, updsys=False, fpath=None):
         # logging.info(lines[add_row])
 
     # Write updated config file
-    with open(fpath, 'w') as f:
-        f.writelines(lines)
-        f.flush()
-        os.fsync(f.fileno())
+    write_file_atomic(fpath, "".join(lines))
 
     # Update System Configuration
     if updsys:
