@@ -98,6 +98,17 @@ def test_get_midi_config_fpath_uses_the_profile_envar(zc, tmp_path, monkeypatch)
     assert zc.get_midi_config_fpath() == str(profile)
 
 
+def test_get_midi_config_fpath_defaults_to_the_config_directory(zc, tmp_path, monkeypatch):
+    """Without (or with an empty) ZYNTHIAN_SCRIPT_MIDI_PROFILE: the default profile in the config directory"""
+    (tmp_path / "midi-profiles").mkdir()
+    (tmp_path / "midi-profiles" / "default.sh").write_text("")
+    monkeypatch.setattr(zc, "config_dir", str(tmp_path))
+    monkeypatch.setenv("ZYNTHIAN_SCRIPT_MIDI_PROFILE", "")
+    assert zc.get_midi_config_fpath() == str(tmp_path / "midi-profiles" / "default.sh")
+    monkeypatch.delenv("ZYNTHIAN_SCRIPT_MIDI_PROFILE")
+    assert zc.get_midi_config_fpath() == str(tmp_path / "midi-profiles" / "default.sh")
+
+
 def test_external_storage_lists_only_writable_mount_points(zc, tmp_path):
     (tmp_path / "not_a_mount").mkdir()
     assert zc.get_external_storage_dirs(str(tmp_path)) == []
