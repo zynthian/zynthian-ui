@@ -12,3 +12,4 @@ zynlibs/*/build
 .ruff_cache
 tests/native/build/
 .coverage
+zyngine/ctrldev_user
