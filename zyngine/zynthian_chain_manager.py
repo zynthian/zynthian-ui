@@ -1854,7 +1854,7 @@ class zynthian_chain_manager:
         """
 
         if chain_id is None:
-            chain_id == 0xff
+            chain_id = 0xff
         key = self.pack_midi_bind_key(midi_cc, midi_chan, zmip, chain_id)
 
         try:
