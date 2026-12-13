@@ -72,6 +72,17 @@ def test_save_config_escapes_newlines_and_drops_carriage_returns(zc, envars):
     assert 'export ZYNTHIAN_NEW_VAR="line1\\nline2"\n' in envars.read_text()
 
 
+def test_save_config_escapes_shell_special_characters(zc, envars):
+    """The file is sourced by bash: quotes, "$" and backticks can't end the value or run commands"""
+    zc.save_config({"ZYNTHIAN_NEW_VAR": 'a "b" $(cmd) `cmd` ${X}'}, fpath=str(envars))
+    assert 'export ZYNTHIAN_NEW_VAR="a \\"b\\" \\$(cmd) \\`cmd\\` \\${X}"\n' in envars.read_text()
+
+
+def test_save_config_escapes_backslashes_only_where_bash_needs_it(zc, envars):
+    zc.save_config({"ZYNTHIAN_NEW_VAR": "x\\ny\\"}, fpath=str(envars))
+    assert 'export ZYNTHIAN_NEW_VAR="x\\ny\\\\"\n' in envars.read_text()
+
+
 def test_save_then_load_round_trip(zc, envars):
     zc.save_config({"ZYNTHIAN_AUDIO_CHANNELS": "8", "ZYNTHIAN_NEW_VAR": "hello world"}, fpath=str(envars))
     cfg = zc.load_plain_envars(str(envars), set_env=False)
