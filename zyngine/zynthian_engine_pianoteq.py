@@ -750,12 +750,6 @@ class zynthian_engine_pianoteq(zynthian_engine):
         super().add_processor(processor)
         processor.auto_save_bank = True
 
-    def get_name(self, processor=None):
-        try:
-            return self.name + " " + processor.bank_name
-        except:
-            return self.name
-
     # ---------------------------------------------------------------------------
     # MIDI Channel Management
     # ---------------------------------------------------------------------------
