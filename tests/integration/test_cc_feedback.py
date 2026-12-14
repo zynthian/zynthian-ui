@@ -95,6 +95,17 @@ def test_removed_binding_stops_feedback(cm):
     assert dev.take() == [(CHAN, 21, 0), (CHAN, 21, None)]    # the value when bound, then released
 
 
+def test_toggle_binding_without_chain_id_is_global(cm):
+    """chain_id=None (default) means a global binding (0xff), as in add_midi_binding"""
+    Device(cm)
+    z = ctrl()
+    cm.toggle_midi_binding(z, 22, CHAN, DEV)
+    assert z.feedback is cm.cc_feedback
+    assert cm.get_midi_binding_from_zctrl(z, filter_automate=False)
+    cm.toggle_midi_binding(z, 22, CHAN, DEV)
+    assert z.feedback is None
+
+
 def test_unregister_releases_the_controllers(cm):
     Device(cm)
     z = ctrl()
