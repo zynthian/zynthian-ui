@@ -259,6 +259,21 @@ def write_file_atomic(fpath, content):
         pass
 
 
+def config_value(value):
+    """Value as saved in the config file: in one line (newlines as "\\n"), no CR"""
+    return str(value).replace("\n", "\\n").replace("\r", "")
+
+
+def shell_dquote(value):
+    """Value in double quotes for the config file, which is sourced by bash: a quote,
+    "$" or backtick in it would end the quotes or run a command. A backslash is only
+    special before these, another backslash or at the end: it's escaped only there,
+    so values like "a\\nb" are saved as before."""
+    value = re.sub(r'\\(?=[\\"$`]|$)', r'\\\\', value)
+    value = re.sub(r'(["$`])', r'\\\1', value)
+    return f'"{value}"'
+
+
 def save_config(config, updsys=False, fpath=None):
     global config_fpath
     if not fpath:
@@ -277,9 +292,9 @@ def save_config(config, updsys=False, fpath=None):
         if res:
             varname = res.group(1)
             if varname in config:
-                value = str(config[varname]).replace("\n", "\\n").replace("\r", "")
+                value = config_value(config[varname])
                 os.environ[varname] = value
-                lines[i] = f"export {varname}=\"{value}\"\n"
+                lines[i] = f"export {varname}={shell_dquote(value)}\n"
                 updated.append(varname)
                 # logging.debug(lines[i])
 
@@ -292,10 +307,9 @@ def save_config(config, updsys=False, fpath=None):
     # Add the rest
     vars_to_add = set(config.keys())-set(updated)
     for varname in vars_to_add:
-        value = str(config[varname]).replace("\n", "\\n")
-        value = value.replace("\r", "")
+        value = config_value(config[varname])
         os.environ[varname] = value
-        lines.insert(add_row, f"export {varname}=\"{value}\"\n")
+        lines.insert(add_row, f"export {varname}={shell_dquote(value)}\n")
         # logging.info(lines[add_row])
 
     # Write updated config file
