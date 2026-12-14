@@ -37,7 +37,7 @@ function load_config_env() {
 	source "$ZYNTHIAN_SYS_DIR/scripts/zynthian_envars_extended.sh"
 
 	if [ -z "$ZYNTHIAN_SCRIPT_MIDI_PROFILE" ]; then
-		source "$ZYNTHIAN_MY_DATA_DIR/midi-profiles/default.sh"
+		source "$ZYNTHIAN_CONFIG_DIR/midi-profiles/default.sh"
 	else
 		source "$ZYNTHIAN_SCRIPT_MIDI_PROFILE"
 	fi

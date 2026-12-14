@@ -178,7 +178,8 @@ config_fpath = config_dir + "/zynthian_envars.sh"
 
 def get_midi_config_fpath(fpath=None):
     if not fpath:
-        fpath = os.environ.get("ZYNTHIAN_SCRIPT_MIDI_PROFILE", my_data_dir + "/midi-profiles/default.sh")
+        # The MIDI profiles are in the config directory (moved from my-data by update_zynthian_sys.sh)
+        fpath = os.environ.get("ZYNTHIAN_SCRIPT_MIDI_PROFILE") or config_dir + "/midi-profiles/default.sh"
     if not os.path.isfile(fpath):
         # Try to copy from default template
         default_src = f"{sys_dir}/config/default_midi_profile.sh"
