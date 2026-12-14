@@ -1580,7 +1580,7 @@ class zynthian_engine_jalv(zynthian_engine_jalv_base):
         for i, p in enumerate(parts):
             if bmre1.search(p) and bmre2.search(p):
                 new_bank_name = zynthian_engine_jalv.sanitize_text(new_bank_name)
-                parts[i] = brre.sub(lambda m: m.group(1)+new_bank_name+m.group(2), p)
+                parts[i] = brre.sub(lambda m, name=new_bank_name: m.group(1) + name + m.group(2), p)
                 zynthian_engine_jalv.ttl_write_parts(man_fpath, parts)
                 return
 
@@ -1603,7 +1603,7 @@ class zynthian_engine_jalv(zynthian_engine_jalv_base):
         for i, p in enumerate(man_parts):
             if bmre1.search(p) and bmre2.search(p):
                 new_preset_name = zynthian_engine_jalv.sanitize_text(new_preset_name)
-                man_parts[i] = brre.sub(lambda m: m.group(1) + new_preset_name + m.group(2), p)
+                man_parts[i] = brre.sub(lambda m, name=new_preset_name: m.group(1) + name + m.group(2), p)
                 zynthian_engine_jalv.ttl_write_parts(man_fpath, man_parts)
                 renamed = True  # TODO: This overrides subsequent assertion in prs_parts
                 break

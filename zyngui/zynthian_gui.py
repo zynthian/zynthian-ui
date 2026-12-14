@@ -1578,7 +1578,7 @@ class zynthian_gui:
         self.write_capture_log(f"TEXT: {params[0]}")
 
     # ZynVoice TTS actions
-    def cuia_tts_announce(self, params=["", True, False, True]):
+    def cuia_tts_announce(self, params=None):
         """ Announce a TTS message
 
         Category: tts
@@ -1590,6 +1590,8 @@ class zynthian_gui:
             interrupt (bool): True to interrupt currently playing message. False to finish current announcement.
         """
         if self.tts:
+            if params is None:
+                params = ["", True, False, True]
             self.tts.announce(*params)
 
     def cuia_tts_stop(self, params=None):

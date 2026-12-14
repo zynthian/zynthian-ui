@@ -434,7 +434,7 @@ class zynthian_ctrldev_launchpad_pro_mk2(zynthian_ctrldev_zynpad, zynthian_ctrld
                                 logging.error(f"Error occurred while updating VOL_SEND_LEVEL_CC LED: {e}")
                         elif self.fader_mode == "pan":
                             if ccval in PAN_LEVEL_CC:
-                                logging.info("Pan mode ccval: ", ccval)
+                                logging.info(f"Pan mode ccval: {ccval}")
                                 idx = PAN_LEVEL_CC.index(ccval)
                                 normalized = idx / 7.0 * 2.0 - 1.0
                             else:

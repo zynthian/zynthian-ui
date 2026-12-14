@@ -1511,7 +1511,7 @@ class looper_handler(
                     matrix.extend(cell)
 
             except Exception as e:
-                logging.debug("Caught an exception:", e)
+                logging.debug(f"Caught an exception: {e}")
                 raise
                 return []
 

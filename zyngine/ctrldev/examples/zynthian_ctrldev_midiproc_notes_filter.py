@@ -79,7 +79,7 @@ class zynthian_ctrldev_notes_filter(zynthian_ctrldev_base):
 
         @client.set_shutdown_callback
         def shutdown(status, reason):
-            logging.debug('JACK-CLIENT shutdown:', reason, status)
+            logging.debug(f'JACK-CLIENT shutdown: {reason} {status}')
             event.set()
 
         with client:
