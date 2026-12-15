@@ -259,6 +259,7 @@ class zynthian_engine_aeolus(zynthian_engine):
         self.nickname = "AE"
         self.jackname = "aeolus"
         self.osc_target_port = ServerPort["aeolus_osc"]
+        self.custom_gui_fpath = f"{self.ui_dir}/zyngui/zynthian_widget_aeolus.py"
 
         self.options['replace'] = False
         self.ready = True
@@ -616,8 +617,9 @@ class zynthian_engine_aeolus(zynthian_engine):
     # ----------------------------------------------------------------------------
 
     def get_controllers_dict(self, processor):
-        self._ctrls = self.instrument[processor.division]['ctrls']
-        self._ctrl_screens = self.instrument[processor.division]['ctrl_screens']
+        # Copies: adding the audio controllers must not change the shared instrument definition
+        self._ctrls = list(self.instrument[processor.division]['ctrls'])
+        self._ctrl_screens = list(self.instrument[processor.division]['ctrl_screens'])
         if processor == self.processors[0]:
             self._ctrls += self.audio_ctrls
             self._ctrl_screens += self.audio_ctrl_screens
