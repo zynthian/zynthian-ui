@@ -1175,6 +1175,13 @@ class zynthian_engine_jalv(zynthian_engine_jalv_base):
         bank_ttl += "\tlv2:appliesTo <{}> ;\n".format(self.plugin_url)
         bank_ttl += "\trdfs:label \"{}\" .\n".format(bank_name)
 
+        # The bundle doesn't exist until the first user preset of this plugin is saved
+        if not os.path.isfile(fpath):
+            os.makedirs(bundle_path, exist_ok=True)
+            bank_ttl = ("@prefix lv2: <http://lv2plug.in/ns/lv2core#> .\n"
+                        "@prefix pset: <http://lv2plug.in/ns/ext/presets#> .\n"
+                        "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n") + bank_ttl
+
         with open(fpath, 'a+') as f:
             f.write(bank_ttl)
 
