@@ -1223,7 +1223,8 @@ class zynthian_engine_jalv(zynthian_engine_jalv_base):
         if self.is_preset_user(bank):
             try:
                 for preset in list(self.preset_info[bank[2]]['presets']):
-                    self.delete_preset(bank, preset['url'], refresh_cache=False)
+                    # delete_preset takes a preset list entry (url, None, label, bank url), not the url alone
+                    self.delete_preset(bank, (preset['url'], None, preset['label'], bank[0]), refresh_cache=False)
                 self.remove_user_bank(bank)
                 # TODO: self.processors[0].load_preset_list()
             except Exception as e:
@@ -1651,52 +1652,57 @@ class zynthian_engine_jalv(zynthian_engine_jalv_base):
     #   Returns: True on success
     def lv2_remove_bank(bank):
         logging.debug(f"Removing LV2 bank '{bank[0]}'")
+        # The bank URI is file://<bundle>/<bank id>: the id is the sanitized bank name, not its label (bank[2])
+        if not bank[0] or not bank[0].startswith("file://"):
+            return False
+        bundle_path, bank_id = os.path.split(bank[0][7:])
+        man_fpath = bundle_path + "/manifest.ttl"
         try:
-            path = bank[0][7:bank[0].rfind("/")]
+            parts = zynthian_engine_jalv.ttl_read_parts(man_fpath)
         except Exception as e:
+            logging.error(f"Can't read {man_fpath} => {e}")
             return False
 
-        try:
-            with open("{}/manifest.ttl".format(path), "r") as manifest:
-                lines = manifest.readlines()
-        except Exception as e:
-            return False
-
-        bank_first_line = None
-        bank_last_line = None
-        for index, line in enumerate(lines):  # TODO: Use regexp to parse file
-            if line.strip() == "<{}>".format(bank[2]):
-                bank_first_line = index
-            if bank_first_line is not None and line.strip()[-1:] == ".":
-                bank_last_line = index
-            if bank_last_line is not None:
-                del lines[bank_first_line:bank_last_line + 1]
+        # The bank's subject may be relative to the bundle (as written by create_user_bank) or absolute
+        bank_ref = r"<(?:{}|{})>".format(re.escape(bank_id), re.escape(bank[0]))
+        # lilv rewrites the manifest when saving presets, so the statements may come in any order
+        bsre = re.compile(r"^\s*{}\s".format(bank_ref), re.MULTILINE)
+        btre = re.compile(r"\sa\s+pset:Bank\s*[;,]?\s")
+        removed = False
+        for i, p in enumerate(parts):
+            if bsre.search(p) and btre.search(p + "\n"):
+                del parts[i]
+                zynthian_engine_jalv.ttl_write_parts(man_fpath, parts)
+                removed = True
                 break
-        zynthian_engine.remove_double_spacing(lines)
-        try:
-            with open("{}/manifest.ttl".format(path), "w") as manifest:
-                manifest.writelines(lines)
-        except Exception as e:
-            logging.error(e)
 
-        # Remove bank reference from presets
-        for file in os.listdir(path):
-            if file[-4:] == ".ttl" and file != "manifest.ttl":
-                bank_lines = []
-                with open("{}/{}".format(path, file)) as ttl:
-                    lines = ttl.readlines()
-                for index, line in enumerate(lines):
-                    if line.strip().startswith("pset:bank") and line.find("<{}>".format(bank[2])) > 0:
-                        bank_lines.append(index)
-                if len(bank_lines):
-                    bank_lines.sort(reverse=True)
-                    for line in bank_lines:
-                        del lines[line]
-                    zynthian_engine.remove_double_spacing(lines)
-                    with open("{}/{}".format(path, file), "w") as ttl:
-                        ttl.writelines(lines)
-
-        return True
+        # Remove the bank reference from the presets that still link to it
+        brre = re.compile(r"^\s*pset:bank\s+{}\s*([;.])\s*$".format(bank_ref))
+        for fname in os.listdir(bundle_path):
+            if not fname.endswith(".ttl") or fname == "manifest.ttl":
+                continue
+            fpath = os.path.join(bundle_path, fname)
+            with open(fpath) as ttl:
+                lines = ttl.readlines()
+            changed = False
+            for index in range(len(lines) - 1, -1, -1):
+                m = brre.match(lines[index])
+                if not m:
+                    continue
+                del lines[index]
+                changed = True
+                if m.group(1) == ".":
+                    # It was the last statement of the subject: the previous one ends it now
+                    prev = index - 1
+                    while prev >= 0 and not lines[prev].strip():
+                        prev -= 1
+                    if prev >= 0 and lines[prev].rstrip().endswith(";"):
+                        lines[prev] = lines[prev].rstrip()[:-1].rstrip() + " .\n"
+            if changed:
+                zynthian_engine.remove_double_spacing(lines)
+                with open(fpath, "w") as ttl:
+                    ttl.writelines(lines)
+        return removed
 
     @staticmethod
     def sanitize_text(text):
