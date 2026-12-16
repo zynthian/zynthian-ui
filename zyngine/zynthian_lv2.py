@@ -1501,8 +1501,14 @@ def test_lv2_plugin(plugin_info):
     # Read lines until prompt
     try:
         res = ""
-        while proc.returncode is None:
-            line = proc.stdout.readline().strip()
+        while True:
+            line = proc.stdout.readline()
+            if not line:
+                # EOF: jalv has exited before showing the prompt
+                proc.wait()
+                logging.error(f"\tjalv exited before the prompt (exit code {proc.returncode})")
+                return False
+            line = line.strip()
             if line == command_prompt:
                 break
             elif line:
