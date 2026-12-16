@@ -34,8 +34,11 @@ LV2 path (on zynthian: `tar -xzf @@SYMBOL@@-lv2-arm64.tar.gz -C /zynthian/zynthi
 (`getVersion()` in `plugins/@@SYMBOL@@/Plugin.cpp`), commit, tag (`git tag vX.Y.Z && git push --tags`) and wait for the
 CI to build the release. Then `tools/package_pr.py` checks the release, sets it in `package/` (`VERSION` in the package
 script, `version` in `info.yml`) and sends the PR to zynthian-packages from your fork (needs the GitHub CLI `gh`).
-Commit the updated `package/` here too. Options: `--dry-run` (show the changes, send nothing), `--no-pr` (only update
-`package/`), `--latest-build` (no release: install the latest build), `-h`.
+It first pulls the package description from the catalog, where it may have been edited. Commit the updated
+`package/` here too. Options: `--dry-run` (show the changes, send nothing), `--no-pr` (only update `package/`),
+`--latest-build` (no release: install the latest build), `--keep-description` (send your description instead of the
+catalog's), `-h`. The description is basic Markdown, without HTML (see "Description format" in the zynthian-packages
+README).
 
 Updating DPF is a deliberate change: `git -C dpf fetch && git -C dpf checkout <commit or tag>`, build and test,
 then commit the new submodule pointer (`git add dpf`).

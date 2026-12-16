@@ -465,7 +465,7 @@ def main():
         "HOMEPAGE": spec["homepage"], "VERSION": ", ".join(str(int(v)) for v in spec["version"]),
         "PACKAGE": spec["package"]["name"], "CATEGORY": spec["package"]["category"], "GITHUB": spec["github"],
         "SIZE": "TODO (zyn_device.sh package)", "CONTENT": f"zynthian-plugins/lv2/{sym}.lv2",
-        "DESCRIPTION_EXTENDED": "TODO: what it does and how to use it (from the help page), simple HTML.",
+        "DESCRIPTION_EXTENDED": "TODO: what it does and how to use it (from the help page), basic Markdown.",
         "LV2_CATEGORY": spec["lv2_category"], "DEBIAN": spec["ci"]["debian"], "YEAR": datetime.date.today().year,
         "AUDIO_IN": int(spec["audio_inputs"]), "AUDIO_OUT": int(spec["audio_outputs"]),
         "IS_SYNTH": int(bool(spec["is_synth"])), "MIDI_IN": int(midi_in), "MIDI_OUT": int(bool(spec["midi_output"])),

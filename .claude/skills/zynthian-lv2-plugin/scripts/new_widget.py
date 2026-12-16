@@ -173,7 +173,7 @@ What it shows, layout, colours, knob/switch handling (if any).
             fail("--package-name can't contain '/', '\"' or '\\'")
         pvalues = {**values, "PACKAGE": package, "GITHUB": github, "MAKER": maker or "Zynthian",
                    "DESCRIPTION": f"Zynthian widget for the {info['name']} LV2 plugin",
-                   "DESCRIPTION_EXTENDED": "TODO: what the widget shows and how to use it (from the help page), simple HTML.",
+                   "DESCRIPTION_EXTENDED": "TODO: what the widget shows and how to use it (from the help page), basic Markdown.",
                    "SIZE": "TODO (zyn_device.sh package)", "CONTENT": f"zynthian-plugins/lv2-widgets/{os.path.basename(bundle)}"}
         pkg = os.path.join(workspace, "package")
         write(os.path.join(pkg, "info.yml"), render(os.path.join(TEMPLATES, "package", "info.yml"), pvalues))
