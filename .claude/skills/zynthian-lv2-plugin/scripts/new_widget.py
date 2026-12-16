@@ -195,10 +195,9 @@ What it shows, layout, colours, knob/switch handling (if any).
             subprocess.run(["git", "init", "-q"], cwd=workspace, check=True)
     print(f"Created widget bundle {bundle}")
     print(f"  {len(outputs)} outputs to monitor, {len(inputs)} controls; workspace {workspace} (SPEC.md, ports.json)")
-    if args.builtin:
-        print("Next: edit the widget; test it by copying the bundle to the device: zyn_device.sh widget " + bundle)
-    else:
-        print(f"Next: edit the widget, then: zyn_device.sh widget {bundle}")
+    wpath = os.path.join(bundle, f"zynthian_widget_{sym}.py")
+    check = f"widget_check.py {wpath}" + ("" if not args.builtin else f" --ports {os.path.join(workspace, 'ports.json')}")
+    print(f"Next: edit the widget; headless test: {check}; then on the device: zyn_device.sh widget {bundle}")
     return 0
 
 

@@ -19,7 +19,7 @@ every step. Never write large amounts of code before the user has agreed on the 
 Read the references when you need them (don't load them all upfront):
 - `references/zynthian-widget.md`: widget API, data flow (monitors = LV2 output ports), zyngui:widget bundles, help pages, hot reload.
 - `references/dpf.md`: DPF project layout, parameters → LV2 ports → zynthian controllers, Cairo UI, build.
-- `references/testing.md`: build/install/test on the device, checks, screenshots, the zynthian-operator skill.
+- `references/testing.md`: headless widget test (`scripts/widget_check.py`), bundle validation (`tools/bundle_check.py`, also in CI), build/install/test on the device, checks, screenshots, the zynthian-operator skill.
 
 Paths below: `$SKILL` = this skill's directory (`~/Zynthian/zynthian-ui/.claude/skills/zynthian-lv2-plugin`,
 also linked as `~/.claude/skills/zynthian-lv2-plugin`).
@@ -113,8 +113,11 @@ then help. Each step ends with a test on the zynthian (`references/testing.md`):
 $SKILL/scripts/zyn_device.sh build ~/Zynthian/<symbol>      # rsync + make on the device (aarch64)
 $SKILL/scripts/zyn_device.sh install ~/Zynthian/<symbol>    # copy + reload LV2 data (1st time: + engines DB)
 $SKILL/scripts/zyn_device.sh check <URI>                    # ports, UIs, widget resolution
+$SKILL/scripts/zyn_device.sh validate ~/Zynthian/<symbol>   # bundle_check.py: spaces, presets, paths, package lifecycle
 ```
 
+Widget changes: `python3 $SKILL/scripts/widget_check.py <widget.py>` first (headless: leaks, idle redraws, rows,
+gestures, all screen layouts; `references/testing.md`), then on the device.
 Widget-only changes don't need a restart nor a reinstall: copy the files and show the widget again (hot reload).
 DSP/port changes need the processor reloaded: chain options → "Reload <plugin>". See `references/testing.md`.
 

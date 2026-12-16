@@ -5,6 +5,9 @@
 #   zyn_device.sh plugins [filter]        installed LV2 plugins (JSON)
 #   zyn_device.sh ports <URI>             ports & UIs of a plugin (JSON)
 #   zyn_device.sh check <URI>             ports summary, UIs and zynthian widget resolution
+#   zyn_device.sh validate <project_dir>  bundle_check.py on the bundle built on the device (after build): spaces in
+#                                         the path, TTL, presets, sample paths, widget, package install/upgrade/uninstall
+#                                         (all in a sandbox under /tmp: the zynthian isn't touched)
 #   zyn_device.sh build <project_dir>     rsync project + make on the device
 #   zyn_device.sh install <project_dir>   copy bin/<symbol>.lv2 to zynthian-plugins/lv2, touch lv2.stamp; first time
 #                                         only: regenerate_engines_db.sh + enable it in the engines DB
@@ -63,6 +66,19 @@ build)
 	echo "== make on $HOST"
 	$SSH "cd $REMOTE_SRC/$sym && make -j4 2>&1 | grep -v '^Compiling\|^Creating\|^Linking' ; exit \${PIPESTATUS[0]}"
 	$SSH "ls -la $REMOTE_SRC/$sym/bin/$sym.lv2"
+	;;
+validate)
+	[ -f "$1/spec.json" ] || die "usage: validate <project_dir>"
+	dir="$(cd "$1" && pwd)"; sym="$(project_symbol "$dir")"
+	$SSH "test -f $REMOTE_SRC/$sym/bin/$sym.lv2/manifest.ttl" || die "not built on $HOST: run build first"
+	pkg="$(ls "$dir"/package/*.sh 2>/dev/null | head -1)"
+	pkg_arg=""
+	if [ -n "$pkg" ]; then  # the local package script, in case it changed after the last build
+		scp -q -o LogLevel=ERROR "$pkg" "root@$HOST:/tmp/bundle_check_package.sh"
+		pkg_arg="--package /tmp/bundle_check_package.sh"
+	fi
+	$SSH "bash -c '$ENV; cd /tmp; python3 - $REMOTE_SRC/$sym/bin/$sym.lv2 $pkg_arg --packages-dir \$ZYNTHIAN_DIR/zynthian-packages; r=\$?; rm -f /tmp/bundle_check_package.sh; exit \$r'" \
+		< "$HERE/../templates/tools/bundle_check.py"
 	;;
 install)
 	[ -d "$1" ] || die "usage: install <project_dir>"
@@ -125,7 +141,7 @@ log)
 		| grep -iE "error|traceback|exception|widget|jalv|lv2 data" | grep -v "KeyError: 'drawbar'" | tail -60
 	;;
 *)
-	sed -n '2,17p' "$0"
+	sed -n '2,20p' "$0"
 	exit 1
 	;;
 esac

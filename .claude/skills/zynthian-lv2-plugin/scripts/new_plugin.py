@@ -519,7 +519,7 @@ def main():
         extras.setdefault(key, []).extend(lines)
     write(os.path.join(zdir, "port_extras.json"), json.dumps(extras, indent=2) + "\n")
 
-    for tool in ("zyngui_bundle.py", "package_pr.py"):
+    for tool in ("zyngui_bundle.py", "package_pr.py", "bundle_check.py"):
         write(os.path.join(dest, "tools", tool), open(os.path.join(TEMPLATES, "tools", tool)).read(), 0o755)
     write(os.path.join(dest, ".github", "workflows", "build.yml"),
           render(os.path.join(TEMPLATES, "github", "build.yml"), values))
@@ -549,6 +549,7 @@ def main():
     print(f"Created {dest}")
     print(f"  plugin {spec['name']} <{spec['uri']}>, {len(spec['params'])} controls, {len(spec['outputs'])} outputs")
     print(f"Next: review SPEC.md, then build on the zynthian: zyn_device.sh build {dest}")
+    print(f"  widget headless test (after each widget change): widget_check.py {os.path.join(zdir, f'zynthian_widget_{sym}.py')}")
     return 0
 
 
