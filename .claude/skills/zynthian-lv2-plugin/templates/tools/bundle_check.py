@@ -510,8 +510,8 @@ def main():
         print(f"Checking a copy of {os.path.basename(bundle)} in '{os.path.dirname(copy)}'")
         try:
             LV2Check(copy, rep).run()
-        except ImportError:
-            rep.fail("python3-lilv is not installed (apt install python3-lilv)")
+        except (ImportError, OSError) as e:  # OSError: python3-lilv loads liblilv-0.so, shipped by liblilv-dev
+            rep.fail(f"can't load lilv ({e}): apt install python3-lilv liblilv-dev")
         check_paths(copy, bundle, rep)
 
     if args.package:

@@ -84,7 +84,7 @@ Limits: Tk geometry is approximated (text width = 0.6 × size per character), so
 `templates/tools/bundle_check.py`, copied to `tools/` of each plugin project (`new_plugin.py`). It runs in three places:
 the CI workflow (after the build, both archs: fails the build), `zyn_device.sh validate <dir>` (the aarch64 bundle,
 after `build`) and locally (`python3 tools/bundle_check.py bin/<symbol>.lv2 --package "package/<Package>.sh"`). Needs
-`python3-lilv`; the package test also needs zynthian-packages (`--packages-dir`, default `$ZYNTHIAN_DIR/zynthian-packages`
+`python3-lilv` (+ `liblilv-dev` where it isn't installed: the bindings load `liblilv-0.so`); the package test also needs zynthian-packages (`--packages-dir`, default `$ZYNTHIAN_DIR/zynthian-packages`
 or `~/Zynthian/zynthian-packages`).
 
 | Check | Catches |
