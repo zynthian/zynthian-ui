@@ -2472,6 +2472,15 @@ class zynthian_gui:
         """Show chain control view.
 
         Category: screens
+
+        AI Context:
+            Without params it shows the active chain. With a chain position it makes that chain
+            the active one first: other actions on "the active chain" (CHAIN_OPTIONS, presets,
+            notes) then apply to it.
+
+        Params:
+            chain (int): Position of the chain in the mixer, 1-based (the "index" in the chain
+                list + 1). 0 selects the main chain.
         """
 
         try:
