@@ -262,6 +262,11 @@ class zynthian_widget_aeolus(zynthian_widget_base.zynthian_widget_base):
                                      fill=self.WOOD)
             number = canvas.create_text((pad + gx0 - 1) / 2, y0 + row_h / 2, text=str(r + 1),
                                         font=number_font, fill=self.ROW_TX)
+
+            # Tapping the row number selects its control page: the knobs drive that row
+            canvas.addtag_withtag(f"row:{r}", marker)
+            canvas.addtag_withtag(f"row:{r}", number)
+
             self.row_items.append((marker, number))
             self.row_marks.append([])
             for c, name in enumerate(row):
@@ -417,6 +422,9 @@ class zynthian_widget_aeolus(zynthian_widget_base.zynthian_widget_base):
                     self.stops[int(tag[5:])][0].toggle()
                     self.update_stops()
                     return
+                if tag.startswith("row:"):
+                    self.show_page(int(tag[4:]))
+                    return
                 if tag.startswith("tab:"):
                     proc_id = int(tag[4:])
                     if proc_id != self.processor.id:
@@ -425,6 +433,16 @@ class zynthian_widget_aeolus(zynthian_widget_base.zynthian_widget_base):
                                 self.zyngui.chain_control(proc.chain_id, proc)
                                 break
                     return
+
+    def show_page(self, screen_index):
+        """Select a control page of this processor in the control view, so the knobs drive it"""
+        ctrl = self.zyngui_control
+        # list_data entries for processor pages: (group, i, title, processor, screen_index)
+        for i, data in enumerate(ctrl.list_data):
+            if len(data) >= 5 and data[1] is not None and data[1] >= 0 \
+                    and data[3] is self.processor and data[4] == screen_index:
+                ctrl.select(i)
+                return
 
     def on_motion(self, event):
         if self.swell_drag and self.swell:

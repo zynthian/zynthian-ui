@@ -43,8 +43,8 @@ jobs:
         run: |
           apt-get update -qq
           apt-get install -y -qq --no-install-recommends build-essential pkg-config git ca-certificates \
-            libcairo2-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libgl-dev python3
-      - uses: actions/checkout@v4
+            libcairo2-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libgl-dev python3 python3-lilv liblilv-dev
+      - uses: actions/checkout@v7
         with:
           submodules: recursive   # DPF, pinned to the commit recorded in this repo
       - name: The tag matches the plugin version
@@ -62,9 +62,14 @@ jobs:
             test -s "$b/$f" || { echo "missing $b/$f"; exit 1; }
           done
           grep -qE "zyngui(:|#)widget" "$b/manifest.ttl" || { echo "zyngui:widget not declared"; exit 1; }
+      - name: Validate the bundle (path with spaces, presets, sample paths, package install/upgrade/uninstall)
+        run: |
+          git clone -q --depth 1 https://github.com/zynthian/zynthian-packages /tmp/zynthian-packages
+          pkg="$(ls package/*.sh | head -1)"
+          python3 tools/bundle_check.py "bin/$PLUGIN.lv2" ${pkg:+--package "$pkg"} --packages-dir /tmp/zynthian-packages
       - name: Package
         run: tar -C bin -czf "$PLUGIN-lv2-${{ matrix.arch }}.tar.gz" "$PLUGIN.lv2"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ env.PLUGIN }}-lv2-${{ matrix.arch }}
           path: ${{ env.PLUGIN }}-lv2-${{ matrix.arch }}.tar.gz
@@ -80,7 +85,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           merge-multiple: true
       - name: Publish

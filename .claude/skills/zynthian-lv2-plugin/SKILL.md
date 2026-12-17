@@ -19,7 +19,7 @@ every step. Never write large amounts of code before the user has agreed on the 
 Read the references when you need them (don't load them all upfront):
 - `references/zynthian-widget.md`: widget API, data flow (monitors = LV2 output ports), zyngui:widget bundles, help pages, hot reload.
 - `references/dpf.md`: DPF project layout, parameters → LV2 ports → zynthian controllers, Cairo UI, build.
-- `references/testing.md`: build/install/test on the device, checks, screenshots, the zynthian-operator skill.
+- `references/testing.md`: headless widget test (`scripts/widget_check.py`), bundle validation (`tools/bundle_check.py`, also in CI), build/install/test on the device, checks, screenshots, the zynthian-operator skill.
 
 Paths below: `$SKILL` = this skill's directory (`~/Zynthian/zynthian-ui/.claude/skills/zynthian-lv2-plugin`,
 also linked as `~/.claude/skills/zynthian-lv2-plugin`).
@@ -113,8 +113,11 @@ then help. Each step ends with a test on the zynthian (`references/testing.md`):
 $SKILL/scripts/zyn_device.sh build ~/Zynthian/<symbol>      # rsync + make on the device (aarch64)
 $SKILL/scripts/zyn_device.sh install ~/Zynthian/<symbol>    # copy + reload LV2 data (1st time: + engines DB)
 $SKILL/scripts/zyn_device.sh check <URI>                    # ports, UIs, widget resolution
+$SKILL/scripts/zyn_device.sh validate ~/Zynthian/<symbol>   # bundle_check.py: spaces, presets, paths, package lifecycle
 ```
 
+Widget changes: `python3 $SKILL/scripts/widget_check.py <widget.py>` first (headless: leaks, idle redraws, rows,
+gestures, all screen layouts; `references/testing.md`), then on the device.
 Widget-only changes don't need a restart nor a reinstall: copy the files and show the widget again (hot reload).
 DSP/port changes need the processor reloaded: chain options → "Reload <plugin>". See `references/testing.md`.
 
@@ -126,7 +129,7 @@ catalog ([zynthian-packages](https://github.com/zynthian/zynthian-packages), ins
 
 | File | Content |
 |---|---|
-| `info.yml` | title (= package name), `version` ("X.Y.Z", only for a release: webconf offers an update when the catalog's is newer), icon, author, license (= the plugin's; default GPL-3.0-or-later, with its text in the repo's `LICENSE`, written by the generators for GPL v3: other licenses need their own `LICENSE`), source_url, size (installed), content (install path), description (first line short, `<br/>`, blank line, extended description in simple HTML) |
+| `info.yml` | title (= package name), `version` ("X.Y.Z", only for a release: webconf offers an update when the catalog's is newer), icon, author, license (= the plugin's; default GPL-3.0-or-later, with its text in the repo's `LICENSE`, written by the generators for GPL v3: other licenses need their own `LICENSE`), source_url, size (installed), content (install path), description (a YAML block, `description: |`: first line short, then the extended description in basic Markdown, one line per paragraph, `- ` list items, `**bold**`, `` `code` ``, `[links](url)`, no HTML; see "Description format" in the zynthian-packages README) |
 | `<Package>.sh` | A few lines: it sets `PACKAGE_TYPE` (`lv2_plugin` / `lv2_widget`), `GITHUB`, `VERSION` (`"vX.Y.Z"` for a release, `""` while there is no release), `SYMBOL` + `PLUGIN_URI` (plugins) or `BUNDLE` (widgets), and calls `zynpackage_main` of the **zynthian-packages library** (`zynpackage_lib.sh`, at the root of that repo), which implements `install` / `uninstall` / `installed` / `git_repo` and, only while `VERSION` is empty, `git_version` (a release is versioned by `info.yml`: `git_version` stays unimplemented, no output). Plugins: the CI bundle for the device arch from the release `VERSION`, or from the rolling `latest` build when empty, into `zynthian-plugins/lv2`, then `zyngine_tool.py -r ENABLE <URI>`. Widgets: the bundle directory of a clone of the repository at the tag `VERSION` (the default branch when empty) into `zynthian-plugins/lv2-widgets`; a widget bundle has no binaries, so its repo has no CI workflow and a release is just a tag. Keep it plain: new behaviour goes into the library, not into each script. The script needs the zynthian-packages catalog on the machine (`$ZYNTHIAN_DIR/zynthian-packages`): test it on a zynthian, or with `ZYNTHIAN_DIR` pointing to a folder with a clone (the header of the generated script says so) |
 | `Art/zui_control_widget_<symbol>.png` | Screenshot of the widget in the zynthian UI (800×480): the package image |
 
@@ -148,7 +151,9 @@ to send the PR to zynthian-packages (offer to prepare it: fork, branch with `pac
    `zyn_device.sh shot`, look at it, then `zyn_device.sh package <dir> <png>` copies it to `Art/`.
 4. Commit `package/` in the repo, then ask the user to send the PR: **`tools/package_pr.py`** (generated in the
    repo; a tool for developers, usable without this skill) forks zynthian-packages, copies `package/` to
-   `<Category>/<Package>/` and opens the PR. It acts on the user's GitHub account: run it for them only when they say
+   `<Category>/<Package>/` and opens the PR. First it pulls the catalog's description into `package/info.yml` when they differ (the
+   catalog maintainers may edit it): commit that change too. `--keep-description` sends the local one instead (only
+   when the user changed the description on purpose). It rejects descriptions with HTML. It acts on the user's GitHub account: run it for them only when they say
    so, and then **`--dry-run` first**: show them the changes it reports, ask for their OK, and only then run it
    without `--dry-run` (add `--yes` once they've approved). Don't reimplement its steps with `gh`/`git` yourself; if
    a run fails partway, look at the error and fix the cause (or finish by hand with the user's OK). Write the PR URL

@@ -173,7 +173,7 @@ What it shows, layout, colours, knob/switch handling (if any).
             fail("--package-name can't contain '/', '\"' or '\\'")
         pvalues = {**values, "PACKAGE": package, "GITHUB": github, "MAKER": maker or "Zynthian",
                    "DESCRIPTION": f"Zynthian widget for the {info['name']} LV2 plugin",
-                   "DESCRIPTION_EXTENDED": "TODO: what the widget shows and how to use it (from the help page), simple HTML.",
+                   "DESCRIPTION_EXTENDED": "TODO: what the widget shows and how to use it (from the help page), basic Markdown.",
                    "SIZE": "TODO (zyn_device.sh package)", "CONTENT": f"zynthian-plugins/lv2-widgets/{os.path.basename(bundle)}"}
         pkg = os.path.join(workspace, "package")
         write(os.path.join(pkg, "info.yml"), render(os.path.join(TEMPLATES, "package", "info.yml"), pvalues))
@@ -195,10 +195,9 @@ What it shows, layout, colours, knob/switch handling (if any).
             subprocess.run(["git", "init", "-q"], cwd=workspace, check=True)
     print(f"Created widget bundle {bundle}")
     print(f"  {len(outputs)} outputs to monitor, {len(inputs)} controls; workspace {workspace} (SPEC.md, ports.json)")
-    if args.builtin:
-        print("Next: edit the widget; test it by copying the bundle to the device: zyn_device.sh widget " + bundle)
-    else:
-        print(f"Next: edit the widget, then: zyn_device.sh widget {bundle}")
+    wpath = os.path.join(bundle, f"zynthian_widget_{sym}.py")
+    check = f"widget_check.py {wpath}" + ("" if not args.builtin else f" --ports {os.path.join(workspace, 'ports.json')}")
+    print(f"Next: edit the widget; headless test: {check}; then on the device: zyn_device.sh widget {bundle}")
     return 0
 
 

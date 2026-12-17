@@ -840,6 +840,23 @@ class zynthian_gui_control(zynthian_gui_selector):
             else:
                 logging.error("Can't get processor name.")
 
+    def midi_restore_defaults(self, param=None):
+        self.chain_manager.restore_default_midi_binding(self.zyngui.get_current_processor())
+        self.refresh_midi_bind()
+
+    def midi_restore_zctrl_defaults(self, zctrl):
+        self.chain_manager.restore_default_midi_binding(zctrl)
+        self.refresh_midi_bind()
+
+    def midi_restore_defaults_action(self):
+        curproc = self.zyngui.get_current_processor()
+        if curproc:
+            engine_name = curproc.get_name()
+            if engine_name:
+                self.zyngui.show_confirm(f"Do you want to restore default MIDI-learn for ALL controls in {engine_name}?", self.midi_restore_defaults)
+            else:
+                logging.error("Can't get processor name.")
+
     def controller_options(self, i=None, keep_selection=False, unlearn_only=False):
         self.exit_midi_learn()
         if i is None:
@@ -951,7 +968,10 @@ class zynthian_gui_control(zynthian_gui_selector):
                 else:
                     ml_text = f"CC{cc}"
                 options[f"Unlearn [{ml_text}]"] = [zctrl, ["Remove the MIDI CC binding of this parameter.", "midi_learn.png"]]
+            if zctrl.processor and zctrl.midi_cc is not None and zctrl.midi_autolearn:
+                options[f"Restore default [CC{zctrl.midi_cc}]"] = [zctrl, ["Clear the MIDI CC bindings of this parameter and re-apply the engine's default binding.", "midi_learn.png"]]
             options["Unlearn all controls"] = ["", ["Remove the MIDI CC bindings of all the parameters of this processor (asks for confirmation).", "midi_learn.png"]]
+            options["Restore all default bindings"] = ["", ["Clear the MIDI CC bindings of all the parameters of this processor and re-apply the engine's default bindings (asks for confirmation).", "midi_learn.png"]]
 
             if keep_selection:
                 index = None
@@ -972,6 +992,10 @@ class zynthian_gui_control(zynthian_gui_selector):
         elif option == "Clear":
             param.set_value("")
             self.select()
+        elif option.startswith("Restore default ["):
+            self.midi_restore_zctrl_defaults(param)
+        elif option == "Restore all default bindings":
+            self.midi_restore_defaults_action()
         elif option == "CC Value Range":
             self.zyngui.screens["midi_cc_range"].config(self.zgui_controllers[param].zctrl)
             self.zyngui.show_screen('midi_cc_range')

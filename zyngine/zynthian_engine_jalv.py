@@ -26,12 +26,13 @@ import os
 import re
 import sys
 import copy
+import signal
 import shutil
 import logging
 import traceback
 from time import sleep
 #from datetime import datetime
-from threading import Thread, Condition
+from threading import Thread, Condition, RLock
 from collections import deque
 from time import monotonic
 from subprocess import Popen, check_output, STDOUT, PIPE
@@ -52,6 +53,8 @@ class zynthian_engine_jalv_base(zynthian_engine):
 
     dyn_range_ctrls = {}  # Controllers with a dynamic range: their <sym>_set trigger controllers, indexed by symbol (see dyn_range_init)
     dyn_range_labels = {}  # Labels of a trigger's values (its scale points), indexed by its symbol (see dyn_range_monitor)
+    RESTART_MAX = 3  # Automatic restarts allowed in RESTART_WINDOW seconds. More means the plugin crashes every time: give up
+    RESTART_WINDOW = 60
 
     # ----------------------------------------------------------------------------
     # Initialization
@@ -61,6 +64,8 @@ class zynthian_engine_jalv_base(zynthian_engine):
         super().__init__(state_manager)
 
         self.proc_poll_thread = None
+        self.restart_lock = RLock()  # Serializes restarting (crash recovery) and stopping jalv
+        self.restart_times = deque()  # monotonic() of the recent automatic restarts
 
         if state_manager:
             self.eng_info = self.chain_manager.engine_info[eng_code]
@@ -162,23 +167,24 @@ class zynthian_engine_jalv_base(zynthian_engine):
                     "Can't start engine {} => {}".format(self.name, err))
 
     def stop(self):
-        if self.proc:
-            try:
-                logging.info("Stopping Engine " + self.name)
+        with self.restart_lock:
+            if self.proc:
                 try:
-                    self.proc.stdin.writelines(["\n"])
+                    logging.info("Stopping Engine " + self.name)
+                    self.proc_exit = True
+                    try:
+                        self.proc.stdin.writelines(["\n"])
+                    except Exception as e:
+                        logging.error(f"Exception while ending jalv => {e}")
+                    self.proc.terminate()
+                    try:
+                        self.proc.communicate(timeout=5)
+                    except Exception as e:
+                        logging.warning(f"Jalv engine '{self.name}' can't be terminated. Killing it! => {e}")
+                        self.proc.kill()
+                    self.proc = None
                 except Exception as e:
-                    logging.error(f"Exception while ending jalv => {e}")
-                self.proc_exit = True
-                self.proc.terminate()
-                try:
-                    self.proc.communicate(timeout=5)
-                except Exception as e:
-                    logging.warning(f"Jalv engine '{self.name}' can't be terminated. Killing it! => {e}")
-                    self.proc.kill()
-                self.proc = None
-            except Exception as e:
-                logging.error(f"Can't stop engine {self.name} => {e}")
+                    logging.error(f"Can't stop engine {self.name} => {e}")
 
     def proc_cmd(self, cmd):
         #a = datetime.now()
@@ -186,16 +192,8 @@ class zynthian_engine_jalv_base(zynthian_engine):
             self.proc.stdin.writelines([cmd + "\n"])
             #logging.debug(f"Executed jalv command '{cmd}'")
         except BrokenPipeError:
-            logging.error(f"Broken pipe when executing jalv command '{cmd}'. Restarting engine ...")
-            self.proc_exit = True
-            self.proc.kill()
-            self.proc = None
-            self.start()
-            # Reconnect jack
-            zynautoconnect.request_audio_connect()
-            zynautoconnect.request_midi_connect()
-            # Restore processor status
-            self.set_preset(self.processors[0], self.processors[0].preset_info)
+            logging.error(f"Broken pipe when executing jalv command '{cmd}'")
+            self.restart_proc(self.proc)
         except Exception as e:
             logging.error(f"Can't execute jalv command '{cmd}' => {e}")
         #tdus = (datetime.now() - a).microseconds
@@ -204,20 +202,96 @@ class zynthian_engine_jalv_base(zynthian_engine):
     def proc_get_output(self):
         res = ""
         while not self.proc_exit:
-            line = self.proc.stdout.readline().strip()
+            line = self.proc.stdout.readline()
+            if not line:
+                # EOF: jalv has exited
+                self.log_proc_exit(self.proc)
+                break
+            line = line.strip()
             if line == self.command_prompt:
                 break
             elif line:
                 res += line
         return res
 
+    def log_proc_exit(self, proc):
+        """Log an unexpected exit of the jalv process, with its exit code or signal"""
+        if self.proc_exit or proc is None:
+            return
+        try:
+            proc.wait(timeout=1)
+            code = proc.returncode
+        except Exception:
+            code = None
+        if code is not None and code < 0:
+            try:
+                reason = f"killed by {signal.Signals(-code).name}"
+            except ValueError:
+                reason = f"killed by signal {-code}"
+        else:
+            reason = f"exit code {code}"
+        logging.error(f"jalv process for '{self.jackname}' ended unexpectedly ({reason})")
+
+    def restart_proc(self, dead_proc):
+        """Restart jalv after an unexpected exit (sporadic crash) and restore the processor's state
+
+        dead_proc : The jalv process that ended. Nothing is done if it isn't the current one anymore
+        (already restarted) or if the engine is being stopped.
+        """
+        with self.restart_lock:
+            if self.proc_exit or self.proc is not dead_proc:
+                return
+            now = monotonic()
+            while self.restart_times and now - self.restart_times[0] > self.RESTART_WINDOW:
+                self.restart_times.popleft()
+            if len(self.restart_times) >= self.RESTART_MAX:
+                logging.error(f"jalv process for '{self.jackname}' crashed {len(self.restart_times) + 1} times"
+                              f" in {self.RESTART_WINDOW}s. Not restarting it again!")
+                self.proc_exit = True
+                return
+            self.restart_times.append(now)
+            logging.warning(f"Restarting jalv process for '{self.jackname}' ...")
+            try:
+                dead_proc.kill()
+            except Exception:
+                pass
+            self.proc = None
+            self.start()
+            if not self.proc:
+                return
+            zynautoconnect.request_audio_connect()
+            zynautoconnect.request_midi_connect()
+            self.restore_proc_state()
+
+    def restore_proc_state(self):
+        """Send the processor's preset and current controller values to a restarted jalv"""
+        for processor in self.processors:
+            try:
+                if processor.preset_info:
+                    self.set_preset(processor, processor.preset_info)
+                for zctrl in processor.controllers_dict.values():
+                    # Not triggers (that would fire them), nor unset values or empty paths
+                    if zctrl.is_trigger or zctrl.value is None or (zctrl.is_path and not zctrl.value):
+                        continue
+                    self.send_controller_value(zctrl)
+            except Exception as e:
+                logging.error(f"Can't restore the state of '{self.jackname}' => {e}")
+
     def proc_poll_line(self):
         return self.proc.stdout.readline()
 
     def proc_poll_thread_task(self):
         #self.minimize_autogenerated_gui()
-        while self.proc and not self.proc_exit:
-            line = self.proc.stdout.readline().strip()
+        proc = self.proc
+        while proc and not self.proc_exit:
+            line = proc.stdout.readline()
+            if not line:
+                # EOF: jalv has exited. Leave, or readline() would return "" forever (busy loop)
+                self.log_proc_exit(proc)
+                # A new poll thread is started for the new process
+                self.restart_proc(proc)
+                break
+            line = line.strip()
             if line:
                 self.proc_poll_parse_line(line)
 
@@ -931,6 +1005,8 @@ class zynthian_engine_jalv(zynthian_engine_jalv_base):
         zynthian_engine.__init__(self, state_manager)
 
         self.proc_poll_thread = None
+        self.restart_lock = RLock()  # Serializes restarting (crash recovery) and stopping jalv
+        self.restart_times = deque()  # monotonic() of the recent automatic restarts
 
         self.save_bank = None
         self.save_preset_uri = None
@@ -1588,7 +1664,7 @@ class zynthian_engine_jalv(zynthian_engine_jalv_base):
         for i, p in enumerate(parts):
             if bmre1.search(p) and bmre2.search(p):
                 new_bank_name = zynthian_engine_jalv.sanitize_text(new_bank_name)
-                parts[i] = brre.sub(lambda m: m.group(1)+new_bank_name+m.group(2), p)
+                parts[i] = brre.sub(lambda m, name=new_bank_name: m.group(1) + name + m.group(2), p)
                 zynthian_engine_jalv.ttl_write_parts(man_fpath, parts)
                 return
 
@@ -1611,7 +1687,7 @@ class zynthian_engine_jalv(zynthian_engine_jalv_base):
         for i, p in enumerate(man_parts):
             if bmre1.search(p) and bmre2.search(p):
                 new_preset_name = zynthian_engine_jalv.sanitize_text(new_preset_name)
-                man_parts[i] = brre.sub(lambda m: m.group(1) + new_preset_name + m.group(2), p)
+                man_parts[i] = brre.sub(lambda m, name=new_preset_name: m.group(1) + name + m.group(2), p)
                 zynthian_engine_jalv.ttl_write_parts(man_fpath, man_parts)
                 renamed = True  # TODO: This overrides subsequent assertion in prs_parts
                 break

@@ -37,7 +37,7 @@ function load_config_env() {
 	source "$ZYNTHIAN_SYS_DIR/scripts/zynthian_envars_extended.sh"
 
 	if [ -z "$ZYNTHIAN_SCRIPT_MIDI_PROFILE" ]; then
-		source "$ZYNTHIAN_MY_DATA_DIR/midi-profiles/default.sh"
+		source "$ZYNTHIAN_CONFIG_DIR/midi-profiles/default.sh"
 	else
 		source "$ZYNTHIAN_SCRIPT_MIDI_PROFILE"
 	fi
@@ -127,7 +127,7 @@ function splash_zynthian_message() {
 	# Generate a splash image with the message...
 	img_w=$(identify -format '%w' $img_fpath)
 	img_h=$(identify -format '%h' $img_fpath)
-	if [[ "${#zynthian_message}" > "40" ]]; then
+	if (( ${#zynthian_message} > 40 )); then
 		font_size=$(expr $img_w / 36)
 	else
 		font_size=$(expr $img_w / 28)
@@ -135,7 +135,7 @@ function splash_zynthian_message() {
 	strlen=$(expr ${#zynthian_message} \* $font_size / 2)
 	pos_x=$(expr $img_w / 2 - $strlen / 2)
 	pos_y=$(expr $img_h \* 10 / 100)
-	[[ "$pos_x" > "0" ]] || pos_x=5
+	(( pos_x > 0 )) || pos_x=5
 	convert -strip -family \"$ZYNTHIAN_UI_FONT_FAMILY\" -pointsize $font_size -fill white -draw "text $pos_x,$pos_y \"$zynthian_message\"" "$img_fpath" "$ZYNTHIAN_CONFIG_DIR/img/fb_zynthian_message.jpg"
 
 	# Display error image
@@ -203,8 +203,10 @@ function clean_zynthian_last_message() {
 }
 
 function start_wifi_ap() {
-	readarray -t connected_devices <<< $(nmcli --terse c show | cut -d : -f 4 | tr -s '\n' | tr -s 'lo\n')
-	if [[ "${#connected_devices[*]}" < "2" ]]; then
+	# Start the access point if no network connection is up (loopback excepted)
+	local n_connected
+	n_connected=$(nmcli --terse --fields DEVICE connection show --active | grep -c -v -x -e "lo" -e "")
+	if (( n_connected == 0 )); then
 		nmcli radio wifi on
 		nmcli con up "zynthian-ap"
 	fi

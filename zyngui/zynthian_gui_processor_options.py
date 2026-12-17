@@ -91,6 +91,8 @@ class zynthian_gui_processor_options(zynthian_gui_selector_info):
 
         self.list_data.append((self.midi_clean, None, "Clean MIDI-learn",
                                ["Remove CC bindings from all parameters in this processor.", "delete_presets.png"]))
+        self.list_data.append((self.midi_restore, None, "Restore MIDI-learn Defaults",
+                               ["Clear all CC bindings in this processor and re-apply its engine's default bindings.", "delete_presets.png"]))
         #self.list_data.append((self.control_view, None, "Control View"))
         # Processor info
         self.list_data.append((self.show_details, None, "Info", ["Show information about this processor.", "info.png"]))
@@ -206,6 +208,11 @@ class zynthian_gui_processor_options(zynthian_gui_selector_info):
         if self.processor:
             self.zyngui.show_confirm(f"Do you want to clean MIDI-learn for ALL controls in {self.processor.name}?",
                                      self.chain_manager.clean_midi_binding, self.processor)
+
+    def midi_restore(self):
+        if self.processor:
+            self.zyngui.show_confirm(f"Do you want to restore MIDI-learn to defaults for ALL controls in {self.processor.name}?",
+                                     self.chain_manager.restore_default_midi_binding, self.processor)
 
     def control_view(self):
         self.zyngui.chain_control(hmode=self.zyngui.SCREEN_HMODE_REPLACE)

@@ -28,7 +28,7 @@ import psutil
 import logging
 from time import sleep
 from stat import S_IWUSR
-from shutil import copyfile
+from shutil import copyfile, copymode
 from subprocess import check_output
 
 # -------------------------------------------------------------------------------
@@ -178,7 +178,8 @@ config_fpath = config_dir + "/zynthian_envars.sh"
 
 def get_midi_config_fpath(fpath=None):
     if not fpath:
-        fpath = os.environ.get("ZYNTHIAN_SCRIPT_MIDI_PROFILE", my_data_dir + "/midi-profiles/default.sh")
+        # The MIDI profiles are in the config directory (moved from my-data by update_zynthian_sys.sh)
+        fpath = os.environ.get("ZYNTHIAN_SCRIPT_MIDI_PROFILE") or config_dir + "/midi-profiles/default.sh"
     if not os.path.isfile(fpath):
         # Try to copy from default template
         default_src = f"{sys_dir}/config/default_midi_profile.sh"
@@ -227,6 +228,53 @@ def load_config(set_env=True, fpath=None):
     return config
 
 
+def write_file_atomic(fpath, content):
+    """Replace a file's content atomically: a power loss while writing leaves the old
+    file or the new one, never an empty or truncated one. Keeps the file's mode."""
+    fpath = os.path.realpath(fpath)
+    tmp_fpath = f"{fpath}.tmp"
+    try:
+        with open(tmp_fpath, 'w') as f:
+            f.write(content)
+            f.flush()
+            os.fsync(f.fileno())
+        try:
+            copymode(fpath, tmp_fpath)
+        except FileNotFoundError:
+            pass
+        os.replace(tmp_fpath, fpath)
+    except BaseException:
+        try:
+            os.remove(tmp_fpath)
+        except OSError:
+            pass
+        raise
+    # Make the rename itself durable
+    try:
+        dir_fd = os.open(os.path.dirname(fpath), os.O_RDONLY)
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
+    except OSError:
+        pass
+
+
+def config_value(value):
+    """Value as saved in the config file: in one line (newlines as "\\n"), no CR"""
+    return str(value).replace("\n", "\\n").replace("\r", "")
+
+
+def shell_dquote(value):
+    """Value in double quotes for the config file, which is sourced by bash: a quote,
+    "$" or backtick in it would end the quotes or run a command. A backslash is only
+    special before these, another backslash or at the end: it's escaped only there,
+    so values like "a\\nb" are saved as before."""
+    value = re.sub(r'\\(?=[\\"$`]|$)', r'\\\\', value)
+    value = re.sub(r'(["$`])', r'\\\1', value)
+    return f'"{value}"'
+
+
 def save_config(config, updsys=False, fpath=None):
     global config_fpath
     if not fpath:
@@ -245,9 +293,9 @@ def save_config(config, updsys=False, fpath=None):
         if res:
             varname = res.group(1)
             if varname in config:
-                value = str(config[varname]).replace("\n", "\\n").replace("\r", "")
+                value = config_value(config[varname])
                 os.environ[varname] = value
-                lines[i] = f"export {varname}=\"{value}\"\n"
+                lines[i] = f"export {varname}={shell_dquote(value)}\n"
                 updated.append(varname)
                 # logging.debug(lines[i])
 
@@ -260,17 +308,13 @@ def save_config(config, updsys=False, fpath=None):
     # Add the rest
     vars_to_add = set(config.keys())-set(updated)
     for varname in vars_to_add:
-        value = str(config[varname]).replace("\n", "\\n")
-        value = value.replace("\r", "")
+        value = config_value(config[varname])
         os.environ[varname] = value
-        lines.insert(add_row, f"export {varname}=\"{value}\"\n")
+        lines.insert(add_row, f"export {varname}={shell_dquote(value)}\n")
         # logging.info(lines[add_row])
 
     # Write updated config file
-    with open(fpath, 'w') as f:
-        f.writelines(lines)
-        f.flush()
-        os.fsync(f.fileno())
+    write_file_atomic(fpath, "".join(lines))
 
     # Update System Configuration
     if updsys:
