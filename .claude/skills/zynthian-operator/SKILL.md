@@ -75,7 +75,7 @@ screen: chain_options | title: 1#Noize Mak3r/Chain Options
   Other fullscreen modals (info, loading) only report the screen name for now.
 - Grid menus report `zyngui_selector_grid` (button titles as items, plus `columns`).
 - Pattern editors report `zyngui_pated_notes` / `zyngui_pated_cc`: see "Pattern editor" below.
-- Views without a list (mixer, launcher, arranger, widgets, controller pages) only report the screen and
+- Views without a list (mixer, chain_manager, launcher, arranger, widgets, controller pages) only report the screen and
   the title: take a screenshot if you need to see them.
 
 ## Audio levels (DPM)
@@ -92,7 +92,8 @@ dpm_state over 1.0s, dBFS (A/B now | A/B peak hold max):
 
 - `-inf` is silence (-72dBFS or less). 0.0 is full scale: peaks at 0 mean clipping.
 - Rows are chain **ids** (main bus = 0). Not the number before "#" in titles like "1#<chain name>": that's
-  the MIDI channel. Use `chains` to map ids to names, MIDI channels and mixer positions.
+  the MIDI channel (chains without MIDI, like mixbuses, have no "N#"). Use `chains` to map ids to names,
+  MIDI channels and mixer positions.
 - To set levels use the `MIXER` CUIA (category `mixer`, `zynctl.py cuias:mixer`): its `chain_index` is the
   strip position in the mixer (display order, -1 for the main bus), **not** the chain id: take it from the
   `index` column of `chains`. Check the result with `dpm` afterwards.
@@ -192,6 +193,13 @@ Fill this in as you learn it (keep it short).
   `type:TEXT`, accept with `enter` (or `enter:TEXT` in one step); `BACK` cancels. Key by key also works: ARROW_*
   move the highlighted key, `SELECT_ACTION` presses it, `SELECT_ACTION:B` on Del clears the text.
   Accepting changes the setup: only on the user's request.
+- **Chain actions** (`chain_options`: Rename, Move, Remove, Export as snapshot, add processors, ...):
+  `CHAIN_OPTIONS` opens them **for the active chain** (`>` in `chains`). To act on another chain, make it
+  active first with `CHAIN_CONTROL:N`, N = its `index` in `chains` + 1 (0 = main); don't move through the
+  mixer with arrows or encoders, they can change levels (showing chain_control changes nothing). Changing
+  the active chain also changes where played notes go: restore it when you're done. Example: rename the
+  chain at index 1 while the active one is at index 0 (renaming ends on `chain_manager`):
+  `CHAIN_CONTROL:2 CHAIN_OPTIONS "open:Rename chain" "enter:New name" chains CHAIN_CONTROL:1 SCREEN_MIXER`.
 - **Lists in general**: `SELECT_ACTION` performs the item; `BOLD_SELECT_ACTION` opens its options.
 
 ## Rules

@@ -2880,6 +2880,9 @@ class zynthian_gui_mixer(zynthian_gui_base):
         return self.alt_mode
 
     def cuia_chain_control(self, params=None):
+        if params:
+            # A chain is given: let the default CUIA select it
+            return False
         if self.alt_mode:
             chain_id = 0
         else:
