@@ -220,7 +220,8 @@ zyncoder / zynlibs (C/C++):
     child process (`test_exit.py`); the session fixture neutralises it so the suite itself exits cleanly.
 32. zynseq: `reset()` and `setState()` delete every pattern but the selected pattern (`g_pPattern`) still points at
     the deleted one: the pattern functions read and write freed memory until the next `selectPattern()`. Proven in
-    a child process (`test_selected_pattern.py`).
+    a child process (`test_selected_pattern.py`). Fixed by "zynseq: reset() and setState() clear the selected
+    pattern" (no xfail).
 
 ## Roadmap
 

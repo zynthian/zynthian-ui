@@ -41,11 +41,6 @@ SCRIPT = textwrap.dedent("""
 """)
 
 
-@pytest.mark.xfail(strict=True, reason="zynseq.cpp: reset() and setState() delete every pattern (SequenceManager::"
-                                       "init()) but g_pPattern keeps pointing at the selected one, so the pattern "
-                                       "functions use freed memory until the next selectPattern(). In the UI: a "
-                                       "snapshot loaded by MIDI program change while the pattern editor is shown "
-                                       "crashes zynthian")
 @pytest.mark.parametrize("how", ["reset", "setState"])
 def test_nothing_is_selected_after_the_patterns_are_deleted(zynseq, jack_server, how):
     """After reset()/setState() no pattern is selected: the getters return defaults and adding a note does nothing"""
