@@ -85,6 +85,8 @@ class zynthian_gui_chain_options(zynthian_gui_selector_info):
         if self.chain.get_processor_count():
             self.list_data.append((self.clean_midi_learn, None, "Clean MIDI Learn",
                                    ["Remove CC bindings from all parameters of all processors in this chain.", "delete_presets.png"]))
+            self.list_data.append((self.restore_midi_learn, None, "Restore MIDI Learn Defaults",
+                                   ["Clear all CC bindings in this chain and re-apply the default bindings of its engines.", "delete_presets.png"]))
         if len(self.list_data) == len_check:
             self.list_data.pop() # Remove section title for empty section
 
@@ -132,6 +134,11 @@ class zynthian_gui_chain_options(zynthian_gui_selector_info):
     def clean_midi_learn(self):
         self.zyngui.show_confirm(f"Do you want to clean MIDI CC bindings (learn) for ALL controls in ALL processors within chain: {self.chain.get_name()}?",
             self.zyngui.chain_manager.clean_midi_binding,
+            self.chain.chain_id)
+
+    def restore_midi_learn(self):
+        self.zyngui.show_confirm(f"Do you want to restore MIDI CC bindings to defaults for ALL controls in ALL processors within chain: {self.chain.get_name()}?",
+            self.zyngui.chain_manager.restore_default_midi_binding,
             self.chain.chain_id)
 
     def move_chain(self):

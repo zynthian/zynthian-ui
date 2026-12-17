@@ -1820,6 +1820,43 @@ class zynthian_chain_manager:
             pass
         self.midi_bindings_changed()
 
+    def add_default_midi_binding(self, zctrl, processor):
+        """ Add the engine's default MIDI CC binding for a zctrl (if it has one), bound to ALL MIDI channels
+
+        zctrl : Controller object
+        processor : Processor that owns the controller
+        """
+
+        if zctrl.midi_cc is None or not zctrl.midi_autolearn:
+            return
+        try:
+            chain_id = processor.chain.chain_id
+        except AttributeError:
+            return
+        self.add_midi_binding(zctrl, zctrl.midi_cc, None, None, chain_id)
+
+    def restore_default_midi_binding(self, obj=None):
+        """ Clear all MIDI bindings then re-apply the engines' default bindings
+
+        obj : Object to restore [chain_id | processor | zctrl] (Default: active chain)
+        """
+
+        if obj is None:
+            obj = self.active_chain.chain_id
+        if obj is None:
+            return
+        self.clean_midi_binding(obj)
+
+        if isinstance(obj, zynthian_controller):
+            self.add_default_midi_binding(obj, obj.processor)
+        elif isinstance(obj, zynthian_processor):
+            for zctrl in obj.controllers_dict.values():
+                self.add_default_midi_binding(zctrl, obj)
+        elif isinstance(obj, int):
+            for proc in self.get_processors(obj):
+                for zctrl in proc.controllers_dict.values():
+                    self.add_default_midi_binding(zctrl, proc)
+
     def midi_bindings_changed(self):
         """ Call after any change to midi_cc_binding """
 
