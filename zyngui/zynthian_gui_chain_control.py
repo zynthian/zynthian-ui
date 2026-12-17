@@ -147,7 +147,15 @@ class zynthian_gui_chain_control(zynthian_gui_base):
 
 
     def cb_set_active_chain(self, active_chain_id):
-        self.set_chain(active_chain_id)
+        # Called from the signal queue thread: rebuild the view in the Tk thread, so it doesn't race
+        # with a rebuild already running there (e.g. zyngui.chain_control() after changing the chain)
+        self.zyngui.after_idle(self.update_active_chain)
+
+    def update_active_chain(self):
+        # Use the active chain now: the signal's chain id may be stale after several fast changes
+        active_chain_id = self.chain_manager.active_chain.chain_id
+        if self.shown and active_chain_id != self.chain_id:
+            self.set_chain(active_chain_id)
 
     def config_subscreen(self, ssname=None):
         if ssname is not None:
