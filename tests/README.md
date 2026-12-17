@@ -218,6 +218,9 @@ zyncoder / zynlibs (C/C++):
 30. zynmixer: `toggleSolo()` / `togglePFL()` read `mute` instead of `solo` / `pfl`.
 31. zynmixer: after any solo, `end()` (atexit) `free()`s JACK port buffers → the process crashes on exit. Proven in a
     child process (`test_exit.py`); the session fixture neutralises it so the suite itself exits cleanly.
+32. zynseq: `reset()` and `setState()` delete every pattern but the selected pattern (`g_pPattern`) still points at
+    the deleted one: the pattern functions read and write freed memory until the next `selectPattern()`. Proven in
+    a child process (`test_selected_pattern.py`).
 
 ## Roadmap
 
