@@ -127,8 +127,9 @@ class zynthian_gui_processor_options(zynthian_gui_selector_info):
         super().hide()
 
     def bypass_cb(self, zctrl):
+        # Called from the signal queue thread: update the list in the Tk thread
         if self.processor and self.processor.type == "Audio Effect" and self.processor.eng_code not in ("MI", "MR"):
-            self.update_list()
+            self.after_idle_shown(self.update_list)
 
     def select_action(self, i, t='S'):
         self.index = i

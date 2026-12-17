@@ -71,15 +71,15 @@ class zynthian_gui_midi_recorder(zynthian_gui_selector_info):
     def build_view(self):
         res = super().build_view()
         if not self.shown:
-            zynsigman.register_queued(zynsigman.S_STATE_MAN, zynsigman.SS_MIDI_PLAYER_STATE, self.update_status_playback)
-            zynsigman.register_queued(zynsigman.S_STATE_MAN, zynsigman.SS_MIDI_RECORDER_STATE, self.update_status_recording)
+            zynsigman.register_queued(zynsigman.S_STATE_MAN, zynsigman.SS_MIDI_PLAYER_STATE, self.cb_midi_player_state)
+            zynsigman.register_queued(zynsigman.S_STATE_MAN, zynsigman.SS_MIDI_RECORDER_STATE, self.cb_midi_recorder_state)
         return res
 
     def hide(self):
         if self.shown:
             self.hide_playing_bpm()
-            zynsigman.unregister(zynsigman.S_STATE_MAN, zynsigman.SS_MIDI_PLAYER_STATE, self.update_status_playback)
-            zynsigman.unregister(zynsigman.S_STATE_MAN, zynsigman.SS_MIDI_RECORDER_STATE, self.update_status_recording)
+            zynsigman.unregister(zynsigman.S_STATE_MAN, zynsigman.SS_MIDI_PLAYER_STATE, self.cb_midi_player_state)
+            zynsigman.unregister(zynsigman.S_STATE_MAN, zynsigman.SS_MIDI_RECORDER_STATE, self.cb_midi_recorder_state)
         super().hide()
 
     def fill_list(self):
@@ -146,6 +146,14 @@ class zynthian_gui_midi_recorder(zynthian_gui_selector_info):
 
         libsmf.removeSmf(smf)
         return res
+
+    # Signal callbacks run in the signal queue thread: update the list in the Tk thread
+
+    def cb_midi_player_state(self, state):
+        self.after_idle_shown(self.update_status_playback, state)
+
+    def cb_midi_recorder_state(self, state):
+        self.after_idle_shown(self.update_status_recording, state)
 
     def update_status_playback(self, state):
         item_labels = self.listbox.get(0, tkinter.END)
