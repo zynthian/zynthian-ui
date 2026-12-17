@@ -22,6 +22,8 @@ Steps run in order on one connection; each one prints what changed, and the full
 | `pick:LABEL` | Highlight the list item LABEL (exact, or unique case-insensitive substring). No action is performed |
 | `open:LABEL` | `pick:LABEL` + `SELECT_ACTION`: performs the item's action |
 | `wait:MS` | Wait and collect changes (slow actions: loading presets, engines) |
+| `type:TEXT` | On-screen keyboard: replace the text being edited (`KEYBOARD_TEXT`). Commas are fine |
+| `enter[:TEXT]` | On-screen keyboard: type TEXT (default: keep the current text) and press Enter: performs the action |
 | `chains` | Print the chain list: id, mixer index, name, type, MIDI channel, zmop, mixer strip |
 | `pattern` | Print the pattern shown in the pattern editor as JSON (to edit it and send it back) |
 | `setpattern:N,JSON` / `setpattern:N,@FILE` | Replace pattern N (`SET_PATTERN_JSON`). Changes the setup! |
@@ -65,8 +67,12 @@ screen: chain_options | title: 1#Noize Mak3r/Chain Options
 - Items starting with `> ` are section headers: they can't be selected.
 - Composite views nest their parts: `zyngui_chain_control` has `chain_blocks` (left column, only while shown)
   and `zyngui_selector` (right). `zyngui_engine` has `categories` (left) and its engine list.
-- Confirmation dialogs report `zyngui_confirm` (`text`). Other fullscreen modals (info, loading, keyboard)
-  only report the screen name for now.
+- Confirmation dialogs report `zyngui_confirm` (`text`). The on-screen keyboard reports `zyngui_keyboard`
+  (see "How views behave"), printed as
+  `zyngui_keyboard: text "Bass" (max 32) | selected key Enter | qwerty, shift off, alt off` ("(max N)" only
+  when the text has a length limit).
+  UIs without it (older than the `KEYBOARD_TEXT` CUIA) only report `screen: keyboard`.
+  Other fullscreen modals (info, loading) only report the screen name for now.
 - Grid menus report `zyngui_selector_grid` (button titles as items, plus `columns`).
 - Pattern editors report `zyngui_pated_notes` / `zyngui_pated_cc`: see "Pattern editor" below.
 - Views without a list (mixer, launcher, arranger, widgets, controller pages) only report the screen and
@@ -147,6 +153,7 @@ SELECT(index): Highlight a list item without performing its action. Indexes are 
 MENU(): Show contextual menu.
 Z2_ZYNPOT_TOUCH(index): Touch an encoder (Z2). While MIDI learning, it selects the controller to learn.
 V5_ZYNPOT_SWITCH(index, action=S|B|L): Push an encoder's switch (V5).
+KEYBOARD_TEXT(text, enter?): Type text in the on-screen keyboard, replacing the text being edited. enter=1 accepts it (performs the action).
 ```
 
 Useful direct jumps (category `screens`): `SCREEN_MIXER`, `SCREEN_ADMIN`, `SCREEN_CHAIN_MANAGER`, `SCREEN_SNAPSHOT`,
@@ -179,6 +186,12 @@ Fill this in as you learn it (keep it short).
   layout depend on the current setup: read them from the screenshot (and `chains`) every time.
 - **Pattern editors** (`pattern_editor`, `pated_cc`): editing by CUIAs not explored yet. Note what ARROW_*, SELECT_ACTION
   and the encoders do here as you learn it.
+- **On-screen keyboard** (`keyboard`, reported as `zyngui_keyboard`: `text` being edited, `max_len`, highlighted
+  key `selected`, `mode` qwerty/numpad, `shift` off/once/lock, `alt`): opened by renaming or saving (chain,
+  preset, snapshot, ZS3...). It starts with the current name, or empty when there's none. Type with
+  `type:TEXT`, accept with `enter` (or `enter:TEXT` in one step); `BACK` cancels. Key by key also works: ARROW_*
+  move the highlighted key, `SELECT_ACTION` presses it, `SELECT_ACTION:B` on Del clears the text.
+  Accepting changes the setup: only on the user's request.
 - **Lists in general**: `SELECT_ACTION` performs the item; `BOLD_SELECT_ACTION` opens its options.
 
 ## Rules

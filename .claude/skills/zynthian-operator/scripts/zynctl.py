@@ -13,6 +13,8 @@ Steps run in order on one connection. After each step the client waits until the
   pick:LABEL             Highlight the list item whose label is LABEL (exact, else unique case-insensitive substring)
   open:LABEL             pick:LABEL, then SELECT_ACTION (performs the item's action)
   wait:MS                Wait MS milliseconds, collecting state changes
+  type:TEXT              On-screen keyboard: replace the text being edited with TEXT (KEYBOARD_TEXT)
+  enter[:TEXT]           On-screen keyboard: type TEXT (default: keep the current text) and press Enter
   dpm[:SECONDS]          Watch the audio levels (DPM) of every chain for SECONDS (default 1)
   dpm_global[:SECONDS]   Watch the main bus levels only
   chains                 Print the chain list (id, mixer index, name, type, MIDI channel, mixer strip)
@@ -122,6 +124,17 @@ def render_event(ev, key_names=None):
 		if ev[12] != 1:
 			extra.append(loop_freq(ev[12]))
 	return f"step {pos} dur {dur:g}: {text}" + (f" ({', '.join(extra)})" if extra else "")
+
+
+def render_keyboard(kb, indent):
+	"""On-screen keyboard state => one line: text being edited (quoted), highlighted key and modes"""
+	line = f"{indent}zyngui_keyboard: text {json.dumps(kb.get('text', ''), ensure_ascii=False)}"
+	if kb.get("max_len"):
+		line += f" (max {kb['max_len']})"
+	line += f" | selected key {kb.get('selected')} | {kb.get('mode')}"
+	if "shift" in kb:
+		line += f", shift {kb['shift']}, alt {'on' if kb.get('alt') else 'off'}"
+	return line
 
 
 def render_keymap(keymap, indent):
@@ -357,7 +370,7 @@ class ZynCtl:
 	@staticmethod
 	def item_label(node, i):
 		items = node.get("items") or []
-		return items[i] if i is not None and 0 <= i < len(items) else None
+		return items[i] if isinstance(i, int) and 0 <= i < len(items) else None
 
 	def render_list(self, name, node, indent="  "):
 		items = node.get("items") or []
@@ -392,6 +405,8 @@ class ZynCtl:
 				out.extend(render_pattern(node, indent, self.full, key_names))
 			elif name == "keymap":
 				out.append(render_keymap(node, indent))
+			elif name == "zyngui_keyboard":
+				out.append(render_keyboard(node, indent))
 			elif not any(isinstance(v, dict) for v in node.values()) and name != "pattern":
 				out.append(f"{indent}{name}: " + ", ".join(f"{k} {v}" for k, v in node.items()))
 			else:
@@ -427,6 +442,10 @@ class ZynCtl:
 					parts.append(f"pattern {', '.join(v)} changed ({len(patn.get('events') or [])} events)")
 				elif k == "keymap" and isinstance(v, dict):
 					parts.append(render_keymap(get_path(self.state, path + (k,)) or v, "").strip())
+				elif path and path[-1] == "zyngui_keyboard" and k == "text":
+					parts.append(f"keyboard text {json.dumps(v, ensure_ascii=False)}")
+				elif path and path[-1] == "zyngui_keyboard" and k == "selected":
+					parts.append(f"keyboard key {v}")
 				elif k == "cursor" and isinstance(v, dict):
 					cur = get_path(self.state, path + (k,)) or v
 					parts.append("cursor " + ", ".join(f"{ck} {cv}" for ck, cv in cur.items()))
@@ -523,6 +542,13 @@ class ZynCtl:
 			patn_json = json.dumps(json.loads(data))  # validate & compact
 			changes = self.cuia("SET_PATTERN_JSON", [int(num), patn_json])
 			return f"SET_PATTERN_JSON {num}: {self.render_changes(changes)}"
+		if key in ("type", "enter"):
+			kb = get_path(self.state, ("zyngui_keyboard",))
+			if not isinstance(kb, dict):
+				return f"! no on-screen keyboard shown ({key} needs it)"
+			text = arg if (key == "type" or arg) else kb.get("text", "")
+			changes = self.cuia("KEYBOARD_TEXT", [text, 1] if key == "enter" else [text])
+			return f"KEYBOARD_TEXT {json.dumps(text, ensure_ascii=False)}{' + Enter' if key == 'enter' else ''}: {self.render_changes(changes)}"
 		if key == "pick":
 			ok, msg = self.pick(arg)
 			return msg if ok else f"! {msg}"

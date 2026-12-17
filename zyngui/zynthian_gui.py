@@ -2199,6 +2199,29 @@ class zynthian_gui:
         except (AttributeError, TypeError):
             pass
 
+    def cuia_keyboard_text(self, params=None):
+        """Type text in the on-screen keyboard, replacing the text being edited.
+
+        Category: navigation
+
+        AI Context:
+            Only works while the on-screen keyboard is shown (screen "keyboard", opened by actions like
+            "Rename chain" or "Save preset"). The "screen_state" feedback reports it as "zyngui_keyboard",
+            with the current "text" and its "max_len" (longer text is cut).
+            Without "enter", the text is only typed: call it again with enter=1, or BACK to cancel.
+            With enter=1 the text is accepted, which performs the action (renames, saves, ...).
+
+        Params:
+            text (str) [REQUIRED]: Text to type. Empty string clears it.
+            enter (bool): True to press Enter after typing (accept the text). Default False.
+        """
+
+        if self.current_screen != "keyboard" or not params:
+            logging.warning("KEYBOARD_TEXT: the on-screen keyboard isn't shown")
+            return
+        enter = len(params) > 1 and str(params[1]).strip().lower() in ("1", "true", "yes", "enter")
+        self.screens["keyboard"].set_text(params[0], enter)
+
     def cuia_mixer(self, params):
         """ Set the specified mixer parameter to a given value.
 

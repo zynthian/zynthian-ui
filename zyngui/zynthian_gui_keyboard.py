@@ -29,6 +29,7 @@ from threading import Timer
 
 # Zynthian specific modules
 from zyncoder.zyncore import lib_zyncore
+from zyngine.zynthian_signal_manager import zynsigman
 from zyngui import zynthian_gui_config
 from zyngui.zynthian_gui_fullscreen_modal import zynthian_gui_fullscreen_modal
 
@@ -59,6 +60,8 @@ class zynthian_gui_keyboard(zynthian_gui_fullscreen_modal):
         self.mode = OSK_QWERTY  # Keyboard layout mode
         self.ctrl_order = zynthian_gui_config.layout['ctrl_order']
         self.last_key = None # Last pressed key
+        self.text = ""  # Text being edited
+        self.max_len = None  # Maximum quantity of characters in text
 
         # Fonts
         self.font_button = (zynthian_gui_config.font_family, int(1.2*zynthian_gui_config.font_size))
@@ -270,6 +273,7 @@ class zynthian_gui_keyboard(zynthian_gui_fullscreen_modal):
 
     # Function to highlight key
     def highlight(self, key):
+        self.send_state_signal()
         box = self.key_canvas.bbox(self.buttons[key][0])
         if box:
             self.key_canvas.coords(self.highlight_box, box[0]+1, box[1]+1, box[2], box[3])
@@ -316,6 +320,7 @@ class zynthian_gui_keyboard(zynthian_gui_fullscreen_modal):
             self.setup_zynpots()
             self.refresh_keys()
             super().show()
+        self.send_state_signal()
 
     # Function to register encoders
     def setup_zynpots(self):
@@ -421,6 +426,54 @@ class zynthian_gui_keyboard(zynthian_gui_fullscreen_modal):
     # Function to handle CUIA ARROW_LEFT
     def arrow_left(self):
         self.cursor_hmove(-1)
+
+    def set_text(self, text, enter=False):
+        """Replace the text being edited (limited to max_len), and optionally press Enter"""
+        self.text = str(text)
+        if self.max_len:
+            self.text = self.text[:self.max_len]
+        self.text_canvas.itemconfig(self.text_label, text=self.text)
+        if self.zyngui.tts:
+            self.zyngui.tts.announce(self.text, False, False, False)
+        if enter:
+            self.execute_key_press(self.btn_enter)
+        else:
+            self.send_state_signal()
+
+    # --------------------------------------------------------------------------
+    # View state, reported by the "screen_state" websocket feedback
+    # --------------------------------------------------------------------------
+
+    state_key = "zyngui_keyboard"
+
+    def get_key_name(self, key):
+        """Name of a key: its character, or Cancel, Shift, Alt, Space, Del, Enter"""
+        if key < len(self.keys):
+            return self.keys[key]
+        if key == self.btn_space:
+            return "0" if self.mode == OSK_NUMPAD else "Space"
+        if self.mode != OSK_NUMPAD:
+            if key == self.btn_shift:
+                return "Shift"
+            if key == self.btn_alt:
+                return "Alt"
+        return {self.btn_cancel: "Cancel", self.btn_delete: "Del", self.btn_enter: "Enter"}.get(key, "")
+
+    def get_state(self, what="all"):
+        state = {
+            "text": self.text,
+            "max_len": self.max_len,
+            "mode": "numpad" if self.mode == OSK_NUMPAD else "qwerty",
+            "selected": self.get_key_name(self.selected_button)
+        }
+        if self.mode != OSK_NUMPAD:
+            state["shift"] = ["off", "once", "lock"][self.shift]
+            state["alt"] = self.alt
+        return state
+
+    def send_state_signal(self):
+        if self.shown:
+            zynsigman.send(zynsigman.S_GUI, zynsigman.SS_GUI_VIEW_STATE, view=self)
 
     # Function to handle select switch event
     def switch_select(self, typ="S"):
