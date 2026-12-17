@@ -137,22 +137,24 @@ class zynthian_gui_control(zynthian_gui_selector):
         self.exit_midi_learn()
         # TODO anything else??
 
+    # Signal callbacks run in the signal queue thread: refresh in the Tk thread
+
     def cb_load_zs3(self, zs3_id):
         # Refresh control list and screen after loading ZS3
-        self.refresh()
+        self.after_idle_shown(self.refresh)
 
     def cb_ctrl_screens(self, proc):
         # Refresh control screens
         curproc = self.zyngui.get_current_processor()
         if curproc and proc and proc == curproc:
-            self.refresh()
+            self.after_idle_shown(self.refresh)
 
     def cb_midi_pc(self, izmip, chan, num):
         curproc = self.zyngui.get_current_processor()
-        if not zynthian_gui_config.midi_prog_change_zs3 and self.curproc and \
-            self.curproc.midi_chan is not None and self.curproc.midi_chan == chan:
+        if not zynthian_gui_config.midi_prog_change_zs3 and curproc and \
+            curproc.midi_chan is not None and curproc.midi_chan == chan:
             # Refresh control screen after changing preset with program change
-            self.refresh()
+            self.after_idle_shown(self.refresh)
 
     def configure_processors(self, curproc=None):
         if not curproc:

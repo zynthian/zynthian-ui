@@ -1565,16 +1565,16 @@ class zynthian_gui_mixer(zynthian_gui_base):
             zynsigman.register_queued(zynsigman.S_MIDI, zynsigman.SS_MIDI_PC, self.midi_pc_cb)
             zynsigman.register_queued(zynsigman.S_STATE_MAN, zynsigman.SS_LOAD_ZS3, self.load_zs3_cb)
             zynsigman.register_queued(zynsigman.S_STATE_MAN, zynsigman.SS_ALL_NOTES_OFF, self.all_notes_off_cb)
-            zynsigman.register_queued(zynsigman.S_CHAIN_MAN, zynsigman.SS_SET_ACTIVE_CHAIN, self.update_active_chain)
+            zynsigman.register_queued(zynsigman.S_CHAIN_MAN, zynsigman.SS_SET_ACTIVE_CHAIN, self.cb_active_chain)
             zynsigman.register_queued(zynsigman.S_CHAIN_MAN, zynsigman.SS_RENAME_CHAIN, self.cb_rename_chain)
             zynsigman.register_queued(zynsigman.S_AUDIO_RECORDER, zynsigman.SS_AUDIO_RECORDER_STATE, self.update_control_rec)
             zynsigman.register_queued(zynsigman.S_AUDIO_RECORDER, zynsigman.SS_AUDIO_RECORDER_ARM, self.audio_recorder_arm_cb)
             zynsigman.register_queued(zynsigman.S_AUDIO_PLAYER, zynsigman.SS_AUDIO_PLAYER_STATE, self.update_control_play)
-            zynsigman.register_queued(zynsigman.S_STEPSEQ, zynsigman.SS_SEQ_SELECT_PHRASE, self.highlight_launcher)
+            zynsigman.register_queued(zynsigman.S_STEPSEQ, zynsigman.SS_SEQ_SELECT_PHRASE, self.cb_select_phrase)
             zynsigman.register_queued(zynsigman.S_STEPSEQ, zynsigman.SS_SEQ_TEMPO, self.set_tempo)
             zynsigman.register_queued(zynsigman.S_STEPSEQ, zynsigman.SS_SEQ_TIMESIG, self.set_bpb)
             zynsigman.register_queued(zynsigman.S_STEPSEQ, zynsigman.SS_SEQ_PLAY_STATE, self.launcher_play_state_cb)
-            zynsigman.register_queued(zynsigman.S_STEPSEQ, zynsigman.SS_SEQ_STATE, self.refresh_launchers)
+            zynsigman.register_queued(zynsigman.S_STEPSEQ, zynsigman.SS_SEQ_STATE, self.cb_seq_state)
 
         # Setup pattern editor reference
         self.pated = self.zyngui.screens["pattern_editor"]
@@ -1594,16 +1594,16 @@ class zynthian_gui_mixer(zynthian_gui_base):
             zynsigman.unregister(zynsigman.S_MIDI, zynsigman.SS_MIDI_PC, self.midi_pc_cb)
             zynsigman.unregister(zynsigman.S_STATE_MAN, zynsigman.SS_LOAD_ZS3, self.load_zs3_cb)
             zynsigman.unregister(zynsigman.S_STATE_MAN, zynsigman.SS_ALL_NOTES_OFF, self.all_notes_off_cb)
-            zynsigman.unregister(zynsigman.S_CHAIN_MAN, zynsigman.SS_SET_ACTIVE_CHAIN, self.update_active_chain)
+            zynsigman.unregister(zynsigman.S_CHAIN_MAN, zynsigman.SS_SET_ACTIVE_CHAIN, self.cb_active_chain)
             zynsigman.unregister(zynsigman.S_CHAIN_MAN, zynsigman.SS_RENAME_CHAIN, self.cb_rename_chain)
             zynsigman.unregister(zynsigman.S_AUDIO_RECORDER, zynsigman.SS_AUDIO_RECORDER_STATE, self.update_control_rec)
             zynsigman.unregister(zynsigman.S_AUDIO_RECORDER, zynsigman.SS_AUDIO_RECORDER_ARM, self.audio_recorder_arm_cb)
             zynsigman.unregister(zynsigman.S_AUDIO_PLAYER, zynsigman.SS_AUDIO_PLAYER_STATE, self.update_control_play)
-            zynsigman.unregister(zynsigman.S_STEPSEQ, zynsigman.SS_SEQ_SELECT_PHRASE, self.highlight_launcher)
+            zynsigman.unregister(zynsigman.S_STEPSEQ, zynsigman.SS_SEQ_SELECT_PHRASE, self.cb_select_phrase)
             zynsigman.unregister(zynsigman.S_STEPSEQ, zynsigman.SS_SEQ_TEMPO, self.set_tempo)
             zynsigman.unregister(zynsigman.S_STEPSEQ, zynsigman.SS_SEQ_TIMESIG, self.set_bpb)
             zynsigman.unregister(zynsigman.S_STEPSEQ, zynsigman.SS_SEQ_PLAY_STATE, self.launcher_play_state_cb)
-            zynsigman.unregister(zynsigman.S_STEPSEQ, zynsigman.SS_SEQ_STATE, self.refresh_launchers)
+            zynsigman.unregister(zynsigman.S_STEPSEQ, zynsigman.SS_SEQ_STATE, self.cb_seq_state)
             super().hide()
 
     def set_tempo(self, tempo=None):
@@ -1757,6 +1757,23 @@ class zynthian_gui_mixer(zynthian_gui_base):
         for strip in self.chain_strips:
             self.pending_refresh_queue.add((strip, "play"))
 
+    # Signal callbacks run in the signal queue thread: update the mixer in the Tk thread
+
+    def cb_active_chain(self, active_chain_id):
+        self.after_idle_shown(self.show_active_chain)
+
+    def show_active_chain(self):
+        # Use the active chain now: the signal's chain id may be stale after several fast changes
+        active_chain = self.chain_manager.get_active_chain()
+        if active_chain:
+            self.update_active_chain(active_chain.chain_id)
+
+    def cb_select_phrase(self, phrase):
+        self.after_idle_shown(self.highlight_launcher, phrase)
+
+    def cb_seq_state(self):
+        self.after_idle_shown(self.refresh_launchers)
+
     def update_active_chain(self, active_chain_id, send=False):
         """ Function to handle active chain changes
         Args:
@@ -1796,6 +1813,10 @@ class zynthian_gui_mixer(zynthian_gui_base):
                 strip.draw_fader_text()
 
     def load_zs3_cb(self, zs3_id):
+        # Called from the signal queue thread: refresh in the Tk thread
+        self.after_idle_shown(self.refresh_after_zs3)
+
+    def refresh_after_zs3(self):
         self.refresh_mixer_controls()
         self.set_title()
 

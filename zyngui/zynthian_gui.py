@@ -3554,6 +3554,10 @@ class zynthian_gui:
             self.screens['pattern_editor'].midi_note_off(note)
 
     def cb_show_file_selector(self, cb_func, fexts=None, dirnames=None, path=None, preload=False):
+        # Called from the signal queue thread: change screen in the Tk thread
+        self.after_idle(self.show_file_selector, cb_func, fexts, dirnames, path, preload)
+
+    def show_file_selector(self, cb_func, fexts=None, dirnames=None, path=None, preload=False):
         self.screens["file_selector"].config(cb_func, fexts=fexts, dirnames=dirnames, path=path, preload=preload)
         self.show_screen("file_selector")
 

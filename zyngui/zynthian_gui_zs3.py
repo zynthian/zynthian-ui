@@ -167,13 +167,17 @@ class zynthian_gui_zs3(zynthian_gui_selector_info):
 
         super().fill_list()
 
+    # Signal callbacks run in the signal queue thread: update the screen in the Tk thread
+
     def cb_load_zs3(self, zs3_id):
+        self.after_idle_shown(self.show_loaded_zs3, zs3_id)
+
+    def show_loaded_zs3(self, zs3_id):
         self.perf_zs3_id = self.zyngui.state_manager.last_zs3_id
         self.update_performance()
-        if self.shown:
-            if self.moving_zs3:
-                self.end_moving_zs3()
-            self.select_zs3(zs3_id)
+        if self.moving_zs3:
+            self.end_moving_zs3()
+        self.select_zs3(zs3_id)
 
     def select_zs3(self, zs3_id):
         """Select the list row showing a ZS3, if there is one"""
@@ -208,11 +212,13 @@ class zynthian_gui_zs3(zynthian_gui_selector_info):
         self.select_zs3(zs3_id)
 
     def cb_save_zs3(self, zs3_id):
-        if self.shown:
-            self.update_list()
-            self.disable_midi_learn()
-            if zs3_id != "zs3-0":
-                self.cb_load_zs3(zs3_id)
+        self.after_idle_shown(self.show_saved_zs3, zs3_id)
+
+    def show_saved_zs3(self, zs3_id):
+        self.update_list()
+        self.disable_midi_learn()
+        if zs3_id != "zs3-0":
+            self.show_loaded_zs3(zs3_id)
 
     def select_action(self, i, t='S'):
         if self.moving_zs3:

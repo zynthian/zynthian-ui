@@ -61,6 +61,7 @@ class zynthian_gui_base(tkinter.Frame):
         self.state_manager = self.zyngui.state_manager
         self.chain_manager = self.zyngui.chain_manager
         self.alt_mode = False
+        self.idle_pending = set()  # Calls waiting to run in the Tk thread, see after_idle_shown()
 
         # Setup topbar, autodetecting from parent object
         if topbar is not None:
@@ -212,6 +213,23 @@ class zynthian_gui_base(tkinter.Frame):
     # Draw screen ready to display (like double buffer) - Override in subclass
     def build_view(self):
         return True
+
+    def after_idle_shown(self, func, *args):
+        """Run func(*args) in the Tk thread, if the screen is still shown then
+
+        For signal callbacks that update the screen: they run in the signal queue thread,
+        while the CUIA thread may be rebuilding the same screen. A call already pending
+        with the same arguments is not repeated.
+        """
+        key = (func, args)
+        if key not in self.idle_pending:
+            self.idle_pending.add(key)
+            self.zyngui.after_idle(self.run_idle_shown, key)
+
+    def run_idle_shown(self, key):
+        self.idle_pending.discard(key)
+        if self.shown:
+            key[0](*key[1])
 
     # Show the view
     def show(self):
