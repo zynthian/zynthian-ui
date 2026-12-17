@@ -48,6 +48,8 @@ class zynthian_widget_spectr30(zynthian_widget_base.zynthian_widget_base):
         self.mon_bars = []
         self.mon_ticks = []
         self.mon_labels = []
+        # Last coords drawn for each bar and tick, to skip unchanged items
+        self.last_coords = {}
 
         # Geometry vars - set accurately by sizer
         self.bar_width = 1
@@ -118,12 +120,17 @@ class zynthian_widget_spectr30(zynthian_widget_base.zynthian_widget_base):
                 tick_y = 0
 
             # logging.debug("FREQ {} => {}, {}".format(freq, bar_y, tick_y))
-            self.widget_canvas.coords(self.mon_bars[i], x0, self.height,
-                                      x0 + self.bar_width, self.height - bar_y)
-            self.widget_canvas.coords(self.mon_ticks[i], x0, self.height - tick_y,
-                                      x0 + self.bar_width, self.height - tick_y - self.tick_height)
+            self.set_coords(self.mon_bars[i], (x0, self.height,
+                                               x0 + self.bar_width, self.height - bar_y))
+            self.set_coords(self.mon_ticks[i], (x0, self.height - tick_y,
+                                                x0 + self.bar_width, self.height - tick_y - self.tick_height))
 
             x0 += self.bar_width
             i += 1
+
+    def set_coords(self, item, coords):
+        if self.last_coords.get(item) != coords:
+            self.last_coords[item] = coords
+            self.widget_canvas.coords(item, *coords)
 
 # ------------------------------------------------------------------------------
