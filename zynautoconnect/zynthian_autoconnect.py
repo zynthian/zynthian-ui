@@ -29,6 +29,7 @@ import jack
 import psutil
 import pexpect
 import logging
+import subprocess
 import alsaaudio
 import traceback
 from time import sleep
@@ -186,18 +187,72 @@ midi_clock_output_ports = []
 # List of MIDI zmips not feeding zynseq
 zynseq_input_exclude_ports = []
 
-# Get the main jack audio device
-jack_audio_device = ""
-for proc in psutil.process_iter(['pid', 'name', 'cmdline']):
+
+ASOUND_DIR = "/proc/asound"
+
+
+def get_pipewire_audio_device():
+    """Get the ALSA card PipeWire drives (pipewire-jack has no jackd process)
+
+    returns : Card id of the default ALSA sink, else of the first ALSA sink, or "" if none
+    """
+
     try:
-        if 'jackd' in proc.info['name']:
-            cmdline = proc.info['cmdline']
-            for param in cmdline:
-                if param.startswith("hw:"):
-                    jack_audio_device = param[3:]
-                    break
+        objects = json.loads(subprocess.run(["pw-dump"], capture_output=True, text=True, timeout=5).stdout)
     except:
-        pass
+        return ""
+    default_sink = None
+    sinks = []
+    for obj in objects:
+        try:
+            if obj.get("type") == "PipeWire:Interface:Metadata" and obj["props"].get("metadata.name") == "default":
+                for item in obj.get("metadata") or []:
+                    if item.get("key") == "default.audio.sink":
+                        default_sink = item["value"]["name"]
+            elif obj.get("type") == "PipeWire:Interface:Node":
+                props = obj["info"]["props"]
+                card = props.get("api.alsa.pcm.card", props.get("alsa.card"))
+                if props.get("media.class") == "Audio/Sink" and card is not None:
+                    sinks.append((props.get("node.name"), card))
+        except:
+            pass
+    sinks.sort(key=lambda sink: sink[0] != default_sink)
+    for name, card in sinks:
+        try:
+            with open(f"{ASOUND_DIR}/card{int(card)}/id") as f:
+                return f.read().strip()
+        except:
+            pass
+    return ""
+
+
+def get_jack_audio_device():
+    """Get the ALSA card the JACK server drives
+
+    returns : Card id (e.g. "Dummy"), from the "hw:" argument of jackd's command line or, with no jackd
+    (PipeWire), from PipeWire's ALSA sink; "" if not found
+    """
+
+    device = ""
+    jackd = False
+    for proc in psutil.process_iter(['pid', 'name', 'cmdline']):
+        try:
+            if 'jackd' in proc.info['name']:
+                jackd = True
+                cmdline = proc.info['cmdline']
+                for param in cmdline:
+                    if param.startswith("hw:"):
+                        device = param[3:]
+                        break
+        except:
+            pass
+    if not jackd:
+        device = get_pipewire_audio_device()
+    return device
+
+
+# Get the main jack audio device
+jack_audio_device = get_jack_audio_device()
 
 # ------------------------------------------------------------------------------
 
