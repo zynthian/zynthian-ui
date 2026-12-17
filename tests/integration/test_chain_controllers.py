@@ -14,9 +14,6 @@ def cm(state_manager):
     return cm
 
 
-@pytest.mark.xfail(strict=True, reason="zynthian_chain.purge_zctrls() looks the controller's processor object up in "
-                                       "a dict keyed by processor id, which never matches: removing any processor "
-                                       "drops all the chain controllers")
 def test_removing_a_processor_keeps_the_chain_controllers_of_the_others(cm):
     chain_id = cm.add_chain(None, audio_thru=True)
     chain = cm.chains[chain_id]
