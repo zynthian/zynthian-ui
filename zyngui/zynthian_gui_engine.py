@@ -22,6 +22,7 @@
 # ******************************************************************************
 
 import tkinter
+import tkinter.font
 import logging
 from time import sleep
 
@@ -270,7 +271,19 @@ class zynthian_gui_engine(zynthian_gui_selector):
         for cat in self.engine_cats:
             self.listbox2.insert(tkinter.END, cat)
         self.listbox2.itemconfig(self.cat_index, {'bg': self.lb2_fg, 'fg': self.lb2_bg})
+        self.fit_categories()
         # self.engines_by_cat = sorted(self.engines_by_cat.items(), key=lambda kv: "!" if kv[0] is None else kv[0])
+
+    def fit_categories(self):
+        """Set the category list's font to the largest size, from the UI's down to 8, at which its longest category
+        fits the column: on a 480x320 display the column is 100 px and "Percussion" and "Acoustic" were cut."""
+        width = int(self.width * self.layout['list2_width']) - 2 * int(self.listbox2.cget("bd")) - 6
+        size = zynthian_gui_config.font_size
+        font = tkinter.font.Font(family=zynthian_gui_config.font_family, size=size)
+        while size > 8 and max((font.measure(cat) for cat in self.engine_cats), default=0) > width:
+            size -= 1
+            font.configure(size=size)
+        self.listbox2.configure(font=(zynthian_gui_config.font_family, size))
 
     def recall_context_index(self):
         try:
