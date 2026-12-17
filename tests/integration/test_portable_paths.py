@@ -61,6 +61,7 @@ class Roots:
 
     def apply(self):
         mp = self.monkeypatch
+        mp.setattr(pp, "_enabled", True)  # the option on (it is off by default)
         for attr, value in (("my_data_dir", self.user), ("data_dir", self.system), ("ex_data_dir", self.media)):
             mp.setattr(zynthian_basic_engine, attr, value)
         mp.setattr(pp.zynconf, "get_external_storage_dirs",
