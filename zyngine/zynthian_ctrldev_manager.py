@@ -23,7 +23,9 @@
 # ******************************************************************************
 
 import os
+import sys
 import glob
+import types
 import logging
 import importlib
 import traceback
@@ -52,6 +54,8 @@ class zynthian_ctrldev_manager():
 
     ctrldev_path_base = os.environ.get('ZYNTHIAN_UI_DIR', "/zynthian/zynthian-ui") + "/zyngine"
     ctrldev_dirnames = ["ctrldev_user", "ctrldev"]
+    # User drivers, imported as package "zyngine.ctrldev_user" (see setup_user_package)
+    ctrldev_user_dpath = os.environ.get('ZYNTHIAN_MY_DATA_DIR', "/zynthian/zynthian-my-data") + "/ctrldev"
 
     # Function to initialise class
     def __init__(self, state_manager):
@@ -71,6 +75,20 @@ class zynthian_ctrldev_manager():
         self.identity_replies = {}  # Last identity reply (whole SysEx message) from each zmip, indexed by zmip
         self.update_available_drivers()
 
+    @classmethod
+    def setup_user_package(cls):
+        """Register package "zyngine.ctrldev_user" with the user drivers directory.
+        It was a symlink in zyngine to that directory, created only once, and removed
+        by the software update ("git clean"), so the user drivers weren't loaded anymore."""
+        pkg_name = "zyngine.ctrldev_user"
+        if pkg_name in sys.modules:
+            return
+        pkg = types.ModuleType(pkg_name)
+        pkg.__path__ = [cls.ctrldev_user_dpath]
+        pkg.__package__ = pkg_name
+        sys.modules[pkg_name] = pkg
+        setattr(sys.modules["zyngine"], "ctrldev_user", pkg)
+
     def update_available_drivers(self, reload_modules=False):
         """Update map of available driver names"""
 
@@ -79,9 +97,15 @@ class zynthian_ctrldev_manager():
         if reload_modules:
             self.driver_classes = {}
 
+        self.setup_user_package()
+
         # Find and load new driver modules
         for dirname in self.ctrldev_dirnames:
-            for module_path in glob.glob(f"{self.ctrldev_path_base}/{dirname}/*.py"):
+            if dirname == "ctrldev_user":
+                dpath = self.ctrldev_user_dpath
+            else:
+                dpath = f"{self.ctrldev_path_base}/{dirname}"
+            for module_path in glob.glob(f"{dpath}/*.py"):
                 module_name = Path(module_path).stem
                 if not module_name.startswith("__") and not module_name.startswith("zynthian_ctrldev_base") and module_name not in self.driver_classes:
                     try:
