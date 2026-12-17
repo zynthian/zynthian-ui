@@ -24,7 +24,7 @@
 import logging
 import traceback
 from queue import SimpleQueue
-from threading import Thread
+from threading import Thread, Lock
 
 # ----------------------------------------------------------------------------
 # Zynthian Signal Manager Class
@@ -143,6 +143,9 @@ class zynthian_signal_manager:
         self.reset_register()
 
         self.queue = SimpleQueue()
+        # Serializes register/unregister. They replace the callback lists instead of changing them
+        # (copy on write), so process_signal() needs no lock or copy while iterating them.
+        self.register_lock = Lock()
         self.queue_thread = None
         self.start_queue_thread()
 
@@ -164,11 +167,15 @@ class zynthian_signal_manager:
     def register(self, signal, subsignal, callback, queued=False):
         if 0 <= signal <= self.last_signal and 0 <= subsignal <= self.last_subsignal:
             # logging.debug(f"Registering callback '{callback.__name__}()' for signal({signal},{subsignal})")
-            for k, rdata in enumerate(self.signal_register[signal][subsignal]):
-                if rdata[0] == callback:
-                    self.signal_register[signal][subsignal][k] = (callback, queued)
-                    return
-            self.signal_register[signal][subsignal].append((callback, queued))
+            with self.register_lock:
+                rlist = list(self.signal_register[signal][subsignal])
+                for k, rdata in enumerate(rlist):
+                    if rdata[0] == callback:
+                        rlist[k] = (callback, queued)
+                        break
+                else:
+                    rlist.append((callback, queued))
+                self.signal_register[signal][subsignal] = rlist
 
     def register_queued(self, signal, subsignal, callback):
         self.register(signal, subsignal, callback, True)
@@ -176,23 +183,20 @@ class zynthian_signal_manager:
     def unregister(self, signal, subsignal, callback):
         if 0 <= signal <= self.last_signal and 0 <= subsignal <= self.last_subsignal:
             # logging.debug(f"Unregistering callback '{callback.__name__}()' from signal({signal},{subsignal})")
-            n = 0
-            for k, rdata in enumerate(self.signal_register[signal][subsignal]):
-                if rdata[0] == callback:
-                    del self.signal_register[signal][subsignal][k]
-                    n += 1
-            if n == 0:
-                #logging.warning(f"Callback not registered for signal({signal},{subsignal})")
-                pass
+            with self.register_lock:
+                rlist = self.signal_register[signal][subsignal]
+                self.signal_register[signal][subsignal] = [rdata for rdata in rlist if rdata[0] != callback]
 
     def unregister_all(self, callback):
         n = 0
-        for i in range(self.last_signal):
-            for j in range(self.last_subsignal):
-                for k, rdata in enumerate(self.signal_register[i][j]):
-                    if rdata[0] == callback:
-                        del self.signal_register[i][j][k]
-                        n += 1
+        with self.register_lock:
+            for i in range(self.last_signal):
+                for j in range(self.last_subsignal):
+                    rlist = self.signal_register[i][j]
+                    new_rlist = [rdata for rdata in rlist if rdata[0] != callback]
+                    if len(new_rlist) != len(rlist):
+                        self.signal_register[i][j] = new_rlist
+                        n += len(rlist) - len(new_rlist)
         if n == 0:
             logging.warning(f"Callback not registered")
 
