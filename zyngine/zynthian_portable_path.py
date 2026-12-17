@@ -42,6 +42,10 @@ roots. A snapshot file is never rewritten when it is read.
 What is mapped: the path rows of a processor's state (``STATE_PATH_ROWS``) and the value of every controller that is a
 path (``zctrl.is_path``: an LV2 plugin's atom:Path property, a sample or a kit), whatever the engine or the plugin.
 
+It is an option, off by default (ZYNTHIAN_UI_SNAPSHOT_PORTABLE_PATHS, Admin > Portable Snapshot Paths): when it is off,
+a snapshot is saved and loaded exactly as before, except that a token a snapshot already holds (saved while the
+option was on) is still resolved.
+
 A path may carry a selector after its file: fluidsynth's preset rows are ``<file.sf2>/<preset>`` and LinuxSampler's are
 ``<file.gig>#<instrument>``. Mapping is by prefix, so the selector travels with the path; a file's existence is checked
 on the longest prefix (cut at ``/`` or ``#``) that is a file.
@@ -79,6 +83,32 @@ EXTERNAL_TYPE = "file"
 STATE_PATH_ROWS = ("bank_info", "bank_subdir_info", "preset_info", "preset_subdir_info")
 
 TOKEN_RE = re.compile(r"^<([a-z0-9]+):(User|System|External/[^>/]+)>/(.*)$", re.S)
+
+
+# The option, off by default: read from the environment (zynthian_envars) at start, set by the Admin toggle.
+OPTION_ENV = "ZYNTHIAN_UI_SNAPSHOT_PORTABLE_PATHS"
+
+
+def env_flag(name):
+    """An integer environment variable read as a switch; unset or not a number is off."""
+    try:
+        return bool(int(os.environ.get(name, "0")))
+    except ValueError:
+        return False
+
+
+_enabled = env_flag(OPTION_ENV)
+
+
+def enabled():
+    """True when the option is on."""
+    return _enabled
+
+
+def set_enabled(on):
+    """Turn the option on or off for this process (the caller saves it to the config)."""
+    global _enabled
+    _enabled = bool(on)
 
 
 def data_roots():
@@ -229,6 +259,13 @@ def resolve(value):
     return from_absolute(value)
 
 
+def resolve_token(value):
+    """A token resolved under the current roots (a file:// URI's too); anything else as it is."""
+    if isinstance(value, str) and value.startswith(FILE_URI + "<"):
+        return FILE_URI + from_portable(value[len(FILE_URI):])
+    return from_portable(value)
+
+
 def map_row(row, fn):
     """A copy of a state row with fn applied to each string element, nested rows included."""
     if isinstance(row, (list, tuple)):
@@ -265,10 +302,13 @@ def map_state(state, fn, paths=()):
 
 def portable_state(state, paths=()):
     """A processor state as a snapshot keeps it: every path under a root written as a token (paths: the symbols of
-    the controllers that are paths)."""
+    the controllers that are paths). With the option off, the state as it is."""
+    if not enabled():
+        return state
     return map_state(state, to_portable, paths)
 
 
 def resolved_state(state, paths=()):
-    """A snapshot's processor state as this device reads it: tokens resolved, old absolute paths kept or mapped."""
-    return map_state(state, resolve, paths)
+    """A snapshot's processor state as this device reads it: tokens resolved, old absolute paths kept or mapped. With
+    the option off, only tokens are resolved and every other path is kept as it is."""
+    return map_state(state, resolve if enabled() else resolve_token, paths)

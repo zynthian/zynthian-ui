@@ -36,6 +36,7 @@ from subprocess import check_output, run, Popen, PIPE, STDOUT, DEVNULL
 import zynconf
 import zynautoconnect
 from zyncoder.zyncore import lib_zyncore
+from zyngine import zynthian_portable_path
 from zyngui import zynthian_gui_config
 from zyngine import zynthian_plugin_tiers
 from zyngui.zynthian_gui_selector_info import zynthian_gui_selector_info
@@ -190,6 +191,13 @@ class zynthian_gui_admin(zynthian_gui_selector_info):
         else:
             self.list_data.append((self.toggle_snapshot_mixer_settings, 0, "\u2610 Restore Audio Levels",
                                    [restore_levels_info, "meter.png"]))
+
+        if zynthian_portable_path.enabled():
+            self.list_data.append((self.toggle_snapshot_portable_paths, 0, "\u2612 Portable Snapshot Paths",
+                                   ["Snapshots name their files by data root (User, System, USB stick), so they still load after the data moves. Older Zynthian versions can't read these paths.", "snapshot.png"]))
+        else:
+            self.list_data.append((self.toggle_snapshot_portable_paths, 0, "\u2610 Portable Snapshot Paths",
+                                   ["Snapshots save the full path of their files", "snapshot.png"]))
 
         if zynthian_gui_config.enable_dpm:
             self.list_data.append((self.toggle_dpm, 0, "\u2612 Mixer Peak Meters",
@@ -578,6 +586,15 @@ class zynthian_gui_admin(zynthian_gui_selector_info):
         # Update Config
         zynconf.save_config({
             "ZYNTHIAN_UI_SNAPSHOT_MIXER_SETTINGS": str(int(zynthian_gui_config.snapshot_mixer_settings))
+        })
+        self.update_list()
+
+    def toggle_snapshot_portable_paths(self):
+        zynthian_portable_path.set_enabled(not zynthian_portable_path.enabled())
+        logging.info(f"Portable Snapshot Paths {'ON' if zynthian_portable_path.enabled() else 'OFF'}")
+        # Update Config
+        zynconf.save_config({
+            zynthian_portable_path.OPTION_ENV: str(int(zynthian_portable_path.enabled()))
         })
         self.update_list()
 
