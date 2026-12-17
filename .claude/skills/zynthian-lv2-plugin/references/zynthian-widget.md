@@ -139,7 +139,8 @@ The user mixes touch and the 4 knobs freely, so the widget must never disagree w
               return
   ```
 
-  Check it on the device the first time (`state` with the zynthian-operator skill shows the selected page).
+  Tested on the device (2026-12-17): `zynthian_widget_aeolus.py` uses it, tapping a row number selects that row's
+  page. Check yours the first time (`state` with the zynthian-operator skill shows the selected page).
 - **Widget drag → knobs**: `zctrl.set_value(v, True)`; the control view redraws the knob indicator of that zctrl
   by itself (`plot_zctrls` redraws dirty zctrls). Don't keep a private copy of the value in the widget.
 - Several processors (chains) sharing a widget, like aeolus' divisions: a tab per processor, tapping it calls
