@@ -806,9 +806,9 @@ def _update_hw_midi_ports(force):
     host_usb_connected = is_host_usb_connected()
     fingerprint = hw_port_fingerprint.copy()
     for port in hw_midi_src_ports + hw_midi_dst_ports:
-        if port.name.startswith("a2j:Midi Through"):
+        if port.name.startswith(("a2j:Midi Through", "Midi-Bridge:Midi Through")):
             remove_hw_port(port)
-        elif len(port.aliases) > 0 and port.aliases[0].startswith("USB:f_midi") and not host_usb_connected:
+        elif (port.name.startswith("Midi-Bridge:f_midi") or len(port.aliases) > 0 and port.aliases[0].startswith("USB:f_midi")) and not host_usb_connected:
             remove_hw_port(port)
         elif port not in hw_port_fingerprint or force:
             update_midi_port_aliases(port)
@@ -1574,6 +1574,17 @@ def get_audio_capture_ports():
     return ports + jclient.get_ports("zynain", is_output=True, is_audio=True)
 
 
+def usb_gadget_midi_name(direction):
+    """The uid and friendly name of the USB gadget's (f_midi) MIDI port
+
+    direction - "IN" or "OUT", the uid's direction word
+    returns - (uid, friendly name)
+    """
+
+    assert direction in ("IN", "OUT")
+    return f"USB:f_midi {direction} 1", "USB HOST"
+
+
 def build_midi_port_name(port):
     """Get default uid and friendly name for a port
 
@@ -1612,6 +1623,12 @@ def build_midi_port_name(port):
         return AUDIO2MIDI_UIDS[output], f"Audio \u2794 MIDI {output + 1}"
     elif port.name.startswith("BLE_MIDI:"):
         return port.aliases[0], port.aliases[1]
+    elif port.name.startswith("Midi-Bridge:"):
+        # PipeWire's ALSA MIDI ports: "Midi-Bridge:<ALSA port name> (capture|playback)"
+        port_name = re.sub(r" \((capture|playback)\)$", "", port.name[12:])
+        if port_name.startswith("f_midi"):
+            return usb_gadget_midi_name("IN" if port.is_output else "OUT")
+        return f"ALSA:{port_name} {'IN' if port.is_output else 'OUT'} 1", port_name
 
     idx = 0
 
@@ -1631,11 +1648,7 @@ def build_midi_port_name(port):
                     elif line.startswith("Output"):
                         n_outputs += 1
             if port_name == "f_midi":
-                port_name = "USB HOST"
-                if port.is_output:
-                    uid = "USB:f_midi OUT 1"
-                else:
-                    uid = "USB:f_midi IN 1"
+                uid, port_name = usb_gadget_midi_name("OUT" if port.is_output else "IN")
             else:
                 with open(f"/proc/asound/card{card}/usbbus", "r") as f:
                     usbbus = f.readline()
