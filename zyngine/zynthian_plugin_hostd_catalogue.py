@@ -19,6 +19,8 @@ import shutil
 import logging
 import subprocess
 
+from zyngine import zynthian_contract_dir
+
 CONFIG_DIR = os.environ.get('ZYNTHIAN_CONFIG_DIR', "/zynthian/config")
 ENGINE_TYPES = ("MIDI Synth", "Audio Effect")
 PLUGIN_ENGINES = ("plugin-hostd", "jalv")
@@ -54,7 +56,11 @@ def scanned_plugins(document):
 
 def clap_dirs():
     dirs = [d for d in os.environ.get("CLAP_PATH", "").split(":") if d]
-    dirs += [os.path.expanduser("~/.clap"), "/usr/lib/clap", "/usr/local/lib/clap"]
+    # then the declared default list: plugin-hostd-protocol's domain search-paths, the one plugin-hostd and plugin-qualify read
+    try:
+        dirs += zynthian_contract_dir.default_search_path("clap")
+    except Exception as e:  # plugin-hostd-protocol is not installed, or declares no list: CLAP_PATH alone
+        logging.warning(f"No declared CLAP search path ({e}): only CLAP_PATH is scanned")
     return [d for d in dict.fromkeys(dirs) if os.path.isdir(d)]
 
 

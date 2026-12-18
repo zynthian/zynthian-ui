@@ -224,12 +224,26 @@ ZYNGUI_BUILTIN_WIDGETS_DIR = os.path.realpath(os.environ.get('ZYNTHIAN_UI_DIR', 
 # ------------------------------------------------------------------------------
 
 
+DEFAULT_LV2_PATH = "/usr/lib/lv2:/usr/local/lib/lv2"  # the folders watched without LV2_PATH or a declared list
+
+
 def get_lv2_signature():
     """Get a cheap signature of the LV2 data: modification times of the LV2_PATH folders
     (changed by adding or removing bundles) and of the LV2 stamp file."""
-    lv2_path = os.environ.get('LV2_PATH', "/usr/lib/lv2:/usr/local/lib/lv2")
+    lv2_path = os.environ.get('LV2_PATH')
+    if lv2_path:
+        folders = lv2_path.split(":")
+    else:
+        # the declared list (plugin-hostd-protocol's domain search-paths, the one plugin-hostd and plugin-qualify read)
+        # where it is installed; else the folders Zynthian always watched
+        try:
+            from zyngine.zynthian_contract_dir import default_search_path
+            folders = default_search_path("lv2")
+        except Exception as e:
+            logging.debug(f"No declared LV2 search path ({e}): watching {DEFAULT_LV2_PATH}")
+            folders = DEFAULT_LV2_PATH.split(":")
     sig = []
-    for fpath in lv2_path.split(":") + [LV2_STAMP_FILE]:
+    for fpath in folders + [LV2_STAMP_FILE]:
         try:
             sig.append(os.stat(fpath).st_mtime_ns)
         except OSError:
