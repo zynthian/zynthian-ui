@@ -2715,13 +2715,54 @@ class zynthian_engine_plugin_hostd(zynthian_engine):
                for p in info.get("presets", []) if self.is_lv2_user_url(p.get("url"))] if self.is_lv2() else []
         return self.preset_files() + lv2
 
+    # A plugin whose file property takes a type Zynthian keeps a folder of (soundfonts/<type>: sfz, sf2, gig) is browsed as
+    # Zynthian's own engine for that type is: a bank per folder, a preset per file, a chosen file going to the plugin as the
+    # property's patch_set. The type is the one the plugin's TTL declares (mod:fileTypes), the folders are Zynthian's.
+
+    def file_type_roots(self):
+        """[(type, property symbol, [(root label, folder)])] of the file properties whose type has a soundfonts folder,
+        User and System as Zynthian's engines list them; the folders that exist."""
+        found = []
+        for symbol, _, _, types in self.path_properties():
+            for t in types or []:
+                t = t.strip().lower()
+                roots = [(label, os.path.join(base, "soundfonts", t)) for label, base in
+                         (("User", self.my_data_dir), ("System", self.data_dir))]
+                roots = [(label, d) for label, d in roots if os.path.isdir(d)]
+                if t and roots:
+                    found.append((t, symbol, roots))
+        return found
+
+    def file_bank_of(self, bank):
+        """(type, symbol) of the file bank a bank row is, None for the Factory and User banks and for a heading row."""
+        if not bank or not bank[0] or bank[0] in (self.FACTORY[0], self.USER[0]):
+            return None
+        for t, symbol, roots in self.file_type_roots():
+            if any(bank[0] == d or bank[0].startswith(d + os.sep) for _, d in roots):
+                return t, symbol
+        return None
+
     def get_bank_list(self, processor=None):
-        return [self.FACTORY, self.USER]
+        banks = []
+        for t, _, roots in self.file_type_roots()[:1]:  # the first type with a folder: one file property is browsed
+            banks += self.get_bank_dirlist(fexts=[t], root_bank_dirs=roots, recursion=2)
+        return banks + [self.FACTORY, self.USER]
 
     def set_bank(self, processor, bank):
         return True
 
+    def get_file_preset_list(self, bank, t):
+        """The files of one type in a bank's folder, a preset each, as Zynthian's own engines list them."""
+        presets = []
+        for i, f in enumerate(self.find_all_preset_files(bank[0], [t], recursion=1)):
+            name = os.path.relpath(f, bank[0])
+            presets.append([f, i, os.path.splitext(name)[0].replace("_", " "), t, name])
+        return sorted(presets, key=lambda p: p[2].casefold())
+
     def get_preset_list(self, bank, processor=None):
+        file_bank = self.file_bank_of(bank)
+        if file_bank:
+            return self.get_file_preset_list(bank, file_bank[0]) or [["", None, self.NO_PRESETS, ""]]
         user = bool(bank) and bank[0] == self.USER[0]
         listed = self.user_presets() if user else self.factory_presets()
         presets = [[key, None, name, (self.USER if user else self.FACTORY)[0]]
@@ -2775,7 +2816,21 @@ class zynthian_engine_plugin_hostd(zynthian_engine):
         if preset and isinstance(preset[0], str) and preset[0].startswith(self.user_dir() + os.sep):
             self.edit_preset_file(preset[0], name=new_preset_name.strip())
 
+    def set_file_preset(self, preset):
+        """A file preset is the file: the property's controller takes it and the plugin is given it. None when the
+        preset is no file of a browsed type."""
+        for t, symbol, roots in self.file_type_roots():
+            zctrl = self.path_zctrls.get(symbol)
+            if zctrl and len(preset) > 3 and preset[3] == t and os.path.isfile(preset[0]):
+                zctrl.set_value(preset[0], False)
+                self.preset_key = preset[0]
+                return self.send_path(zctrl)
+        return None
+
     def set_preset(self, processor, preset, preload=False):
+        done = self.set_file_preset(preset) if preset and isinstance(preset[0], str) else None
+        if done is not None:
+            return done
         if not preset or not preset[0] or self.send(command("preset_load", self.instance, preset[0])) is None:
             return False
         self.preset_key = preset[0]

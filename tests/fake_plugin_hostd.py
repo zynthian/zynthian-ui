@@ -48,6 +48,8 @@ PLUGINS = {
                          "patch": ("http://sampler.test/lv2#P101_SAMPLE_FILE",)},
     "urn:test:kit": {"params": {"gain": ("dB", "linear", -20.0, 20.0, 0.0)}, "info": True, "presets": None,
                      "patch": ("http://kit.test/lv2#KIT_FILE", "http://kit.test/lv2#TUNING_FILE")},
+    "urn:test:sfizz": {"params": {"gain": ("dB", "linear", -20.0, 20.0, 0.0)}, "info": True, "presets": None,
+                       "patch": ("http://sfztools.github.io/sfizz:sfzfile",)},
     "urn:test:big": {"params": {f"p{i}": ("Hz", "linear", 0.0, 100.0, 10.0) for i in range(10)},
                      "info": False, "presets": None},
 }
