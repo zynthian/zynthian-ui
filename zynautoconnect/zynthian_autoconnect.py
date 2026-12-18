@@ -1574,15 +1574,17 @@ def get_audio_capture_ports():
     return ports + jclient.get_ports("zynain", is_output=True, is_audio=True)
 
 
-def usb_gadget_midi_name(direction):
-    """The uid and friendly name of the USB gadget's (f_midi) MIDI port
+def usb_gadget_midi_name(port):
+    """The uid and friendly name of the USB gadget's (f_midi) MIDI port, the same under jack2 and PipeWire
 
-    direction - "IN" or "OUT", the uid's direction word
-    returns - (uid, friendly name)
+    port - JACK port object
+    returns - (uid, friendly name): "USB:f_midi OUT 1 IN 1" for the port that receives from the USB host,
+              "USB:f_midi IN 1 OUT 1" for the one that sends to it (the uids jack2 has always given them)
     """
 
-    assert direction in ("IN", "OUT")
-    return f"USB:f_midi {direction} 1", "USB HOST"
+    if port.is_output:
+        return "USB:f_midi OUT 1 IN 1", "USB HOST"
+    return "USB:f_midi IN 1 OUT 1", "USB HOST"
 
 
 def build_midi_port_name(port):
@@ -1627,7 +1629,7 @@ def build_midi_port_name(port):
         # PipeWire's ALSA MIDI ports: "Midi-Bridge:<ALSA port name> (capture|playback)"
         port_name = re.sub(r" \((capture|playback)\)$", "", port.name[12:])
         if port_name.startswith("f_midi"):
-            return usb_gadget_midi_name("IN" if port.is_output else "OUT")
+            return usb_gadget_midi_name(port)
         return f"ALSA:{port_name} {'IN' if port.is_output else 'OUT'} 1", port_name
 
     idx = 0
@@ -1648,7 +1650,7 @@ def build_midi_port_name(port):
                     elif line.startswith("Output"):
                         n_outputs += 1
             if port_name == "f_midi":
-                uid, port_name = usb_gadget_midi_name("OUT" if port.is_output else "IN")
+                return usb_gadget_midi_name(port)
             else:
                 with open(f"/proc/asound/card{card}/usbbus", "r") as f:
                     usbbus = f.readline()

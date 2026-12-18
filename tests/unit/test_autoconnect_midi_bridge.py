@@ -44,9 +44,13 @@ PIPEWIRE = [("Midi-Bridge:Midi Through Port-0 (capture)", True), ("Midi-Bridge:f
             ("Midi-Bridge:Mbox 2 MIDI 1 (capture)", True), ("Midi-Bridge:Midi Through Port-0 (playback)", False),
             ("Midi-Bridge:f_midi (playback)", False), ("Midi-Bridge:Mbox 2 MIDI 1 (playback)", False)]
 # The same Pi under jack2 (-X raw): the f_midi ports carry the uid zynautoconnect gave them; a2j's Midi Through
-JACK2 = [("system:midi_capture_1", True, ["USB:f_midi IN 1", "USB HOST"]), ("system:midi_capture_2", True, []),
+JACK2 = [("system:midi_capture_1", True, ["USB:f_midi OUT 1 IN 1", "USB HOST"]), ("system:midi_capture_2", True, []),
          ("a2j:Midi Through [14] (capture): Midi Through Port-0", True, []),
-         ("system:midi_playback_1", False, ["USB:f_midi OUT 1", "USB HOST"]), ("system:midi_playback_2", False, [])]
+         ("system:midi_playback_1", False, ["USB:f_midi IN 1 OUT 1", "USB HOST"]), ("system:midi_playback_2", False, [])]
+# The USB gadget's ports on a Raspberry Pi 5 under PipeWire 1.6.12 (jack_lsp), and the aliases zynautoconnect gave the
+# same ports under jack2 on that Pi (jack_lsp -A): system:midi_capture_1 "USB:f_midi OUT 1 IN 1",
+# system:midi_playback_1 "USB:f_midi IN 1 OUT 1"
+PIPEWIRE_1_6 = [("Midi-Bridge:f_midi: (capture)", True), ("Midi-Bridge:f_midi: (playback)", False)]
 
 
 class fake_client:
@@ -90,11 +94,31 @@ class hardware_midi_ports(unittest.TestCase):
         names = {p[0]: ac.build_midi_port_name(port(*p)) for p in PIPEWIRE}
         self.assertEqual(names["Midi-Bridge:Mbox 2 MIDI 1 (capture)"], ("ALSA:Mbox 2 MIDI 1 IN 1", "Mbox 2 MIDI 1"))
         self.assertEqual(names["Midi-Bridge:Mbox 2 MIDI 1 (playback)"], ("ALSA:Mbox 2 MIDI 1 OUT 1", "Mbox 2 MIDI 1"))
-        self.assertEqual(names["Midi-Bridge:f_midi (capture)"], ("USB:f_midi IN 1", "USB HOST"), "jack2's uid")
-        self.assertEqual(names["Midi-Bridge:f_midi (playback)"], ("USB:f_midi OUT 1", "USB HOST"))
+        self.assertEqual(names["Midi-Bridge:f_midi (capture)"], ("USB:f_midi OUT 1 IN 1", "USB HOST"), "jack2's uid")
+        self.assertEqual(names["Midi-Bridge:f_midi (playback)"], ("USB:f_midi IN 1 OUT 1", "USB HOST"))
         # an input device finds its output as under jack2 (dev_in_2_dev_out: the uid's IN -> OUT)
         self.assertEqual(names["Midi-Bridge:Mbox 2 MIDI 1 (capture)"][0].replace("IN", "OUT"),
                          names["Midi-Bridge:Mbox 2 MIDI 1 (playback)"][0])
+
+
+class usb_gadget_uid(unittest.TestCase):
+    """The USB gadget's ports have one uid under both stacks, so its saved MIDI settings follow it across a switch"""
+
+    def jack2_name(self, is_output):
+        # jackd -X raw names the gadget's ports by an "in-hw-<card>-<device>-<subdevice>-<name>" alias first
+        alias = "in-hw-3-0-0-f_midi" if is_output else "out-hw-3-0-0-f_midi"
+        midi0 = "f_midi\n\nOutput 0\nInput 0\n"
+        with mock.patch("builtins.open", mock.mock_open(read_data=midi0)):
+            return ac.build_midi_port_name(port("system:midi_capture_1" if is_output else "system:midi_playback_1",
+                                                is_output, [alias]))
+
+    def test_jack2_uids(self):
+        self.assertEqual(self.jack2_name(True), ("USB:f_midi OUT 1 IN 1", "USB HOST"))
+        self.assertEqual(self.jack2_name(False), ("USB:f_midi IN 1 OUT 1", "USB HOST"))
+
+    def test_pipewire_uid_is_jack2_uid(self):
+        for name, is_output in PIPEWIRE_1_6:
+            self.assertEqual(ac.build_midi_port_name(port(name, is_output)), self.jack2_name(is_output), name)
 
 
 if __name__ == "__main__":
