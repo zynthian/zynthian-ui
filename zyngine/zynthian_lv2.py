@@ -833,6 +833,27 @@ def get_plugin_zyngui_widget(plugin_url):
     return res
 
 
+def get_engine_widget(plugin_url, plugin_name=None):
+    """Get the zynthian widget an engine hosting the LV2 plugin plugin_url shows for it.
+
+    For any engine that hosts LV2 plugins, not only jalv: the zyngui:widget lookup
+    (get_plugin_zyngui_widget) with the logging an engine wants. A widget problem
+    never raises: it must not prevent the plugin from loading.
+
+    plugin_url : plugin URI
+    plugin_name : the name logged when the lookup fails (default: plugin_url)
+    Returns (fpath, help_fpath), or (None, None) when no widget is declared
+    """
+    try:
+        widget = get_plugin_zyngui_widget(plugin_url)
+    except Exception as e:
+        logging.error(f"Can't get zynthian widget for '{plugin_name or plugin_url}' => {e}")
+        return None, None
+    if widget:
+        logging.info(f"Using {'user' if widget['user'] else 'built-in'} zynthian widget <{widget['uri']}> from '{widget['fpath']}'")
+        return widget['fpath'], widget['help']
+    return None, None
+
 def get_plugin_uis(plugin):
     """Get the UIs of a plugin, or an empty list if it has none.
 
