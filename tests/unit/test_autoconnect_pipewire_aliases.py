@@ -70,9 +70,11 @@ KEYBOARD = [("Midi-Bridge:Keystation 49 MK3:Keystation 49 MK3 MIDI 1 (capture)",
 class pipewire_aliases(unittest.TestCase):
 
     def setUp(self):
-        aliases = mock.patch.object(ac, "pipewire_port_aliases", {})
-        aliases.start()
-        self.addCleanup(aliases.stop)
+        # no pw-dump: the keyboard keeps the name-derived uid
+        for p in (mock.patch.object(ac, "pipewire_port_aliases", {}), mock.patch.object(ac, "midi_bridge_ports", {}, create=True),
+                  mock.patch.object(ac, "get_midi_bridge_ports", return_value={}, create=True)):
+            p.start()
+            self.addCleanup(p.stop)
         self.port = pipewire_port_class()
 
     def test_a_new_object_for_the_same_port_keeps_its_aliases(self):

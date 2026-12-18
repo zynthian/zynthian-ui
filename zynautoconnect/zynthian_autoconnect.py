@@ -126,8 +126,32 @@ def patch_jack_library(port_class=jack.Port):
     port_class.unset_alias = patched_unset_alias
 
 
+# Friendly names published as JACK metadata, by port uuid
+pipewire_port_pretty_names = {}
+
+
+def publish_pipewire_port_names():
+    """Publish each port's friendly name (alias 1) as its JACK pretty-name metadata
+
+    Under jack2 every JACK client (webconf, jack_lsp -A) reads the aliases zynautoconnect sets. Under PipeWire they
+    live in this process only (pipewire_port_aliases); JACK metadata is the server's, so other clients read it there.
+    """
+
+    for uuid, aliases in list(pipewire_port_aliases.items()):
+        if len(aliases) < 2 or pipewire_port_pretty_names.get(uuid) == aliases[1]:
+            continue
+        try:
+            jclient.set_property(uuid, jack.METADATA_PRETTY_NAME, aliases[1])
+            pipewire_port_pretty_names[uuid] = aliases[1]
+        except Exception as e:
+            logging.debug(f"Can't publish the name of port {uuid} => {e}")
+
+
+# Is the JACK server PipeWire (pipewire-jack's libjack)?
+jack_is_pipewire = "pipewire" in jack.version_string().lower()
+
 # Patch jack library when running under PipeWire
-if "pipewire" in jack.version_string().lower():
+if jack_is_pipewire:
     logging.info("[*] Detected PipeWire backend. Patching jack library ...")
     patch_jack_library()
 
@@ -196,6 +220,7 @@ zynseq_input_exclude_ports = []
 
 
 ASOUND_DIR = "/proc/asound"
+ALSA_SEQ_CLIENTS = "/proc/asound/seq/clients"
 
 
 def get_pipewire_audio_device():
@@ -513,7 +538,21 @@ def get_audio2midi_zmips():
 # Audio port helpers
 
 def update_system_audio_aliases():
+    """Give the system audio ports the alias "<card> <n>" (e.g. "CODEC 1"), the name the audio input and output
+    screens show beside each port
+
+    Under jack2 it comes from jackd's own alias ("alsa_pcm:hw:<card>:..."). pipewire-jack gives the ports no
+    aliases, so under PipeWire it comes from the card PipeWire drives (jack_audio_device).
+    """
+
     for dir in (False, True):
+        if jack_is_pipewire:
+            # PipeWire's own system:monitor_<n> ports are not physical and jack2 has none: no alias
+            ports = jclient.get_ports("system:", is_audio=True, is_input=dir, is_output=not dir, is_physical=True)
+            for i, port in enumerate(ports):
+                if jack_audio_device and not port.aliases:
+                    port.set_alias(f"{jack_audio_device} {i + 1}")
+            continue
         ports = jclient.get_ports("system:", is_audio=True, is_input=dir, is_output=not dir)
         for i, port in enumerate(ports):
             if port.aliases:
@@ -829,6 +868,8 @@ def _update_hw_midi_ports(force):
                 update_midi_port_aliases(port)
                 update = True
     update |= len(fingerprint) != 0
+    if jack_is_pipewire:
+        publish_pipewire_port_names()
 
     return update
 
@@ -1594,6 +1635,111 @@ def usb_gadget_midi_name(port):
     return "USB:f_midi IN 1 OUT 1", "USB HOST"
 
 
+# PipeWire's ALSA MIDI ports (Midi-Bridge): {JACK port name: (ALSA card or None, sequencer client, sequencer port)}
+midi_bridge_ports = {}
+
+
+def get_midi_bridge_ports():
+    """Read PipeWire's ALSA MIDI ports (its Midi-Bridge node) from pw-dump
+
+    returns - {JACK port name: (ALSA card number or None, ALSA sequencer client, ALSA sequencer port)}
+    """
+
+    try:
+        objects = json.loads(subprocess.run(["pw-dump"], capture_output=True, text=True, timeout=5).stdout)
+    except:
+        return {}
+    bridges = {}
+    for obj in objects:
+        try:
+            if obj.get("type") == "PipeWire:Interface:Node" and obj["info"]["props"].get("factory.name") == "api.alsa.seq.bridge":
+                bridges[obj["id"]] = obj["info"]["props"]["node.name"]
+        except:
+            pass
+    ports = {}
+    for obj in objects:
+        try:
+            if obj.get("type") != "PipeWire:Interface:Port":
+                continue
+            props = obj["info"]["props"]
+            node = bridges.get(props.get("node.id"))
+            path = re.match(r"alsa:seq:[^:]*:client_(\d+):(capture|playback)_(\d+)$", props.get("object.path", ""))
+            if node is None or path is None:
+                continue
+            card = props.get("api.alsa.card")
+            ports[f"{node}:{props['port.name']}"] = (None if card is None else int(card), int(path[1]), int(path[3]))
+        except:
+            pass
+    return ports
+
+
+def get_alsa_seq_names():
+    """Read the ALSA sequencer's client and port names
+
+    returns - {(client, port): (client name, port name)}
+    """
+
+    names = {}
+    client = None
+    try:
+        with open(ALSA_SEQ_CLIENTS) as f:
+            for line in f:
+                match = re.match(r'Client\s+(\d+) : "(.*)" \[', line)
+                if match:
+                    client = (int(match[1]), match[2])
+                    continue
+                match = re.match(r'\s+Port\s+(\d+) : "(.*)" \(', line)
+                if match and client:
+                    names[(client[0], int(match[1]))] = (client[1], match[2])
+    except:
+        pass
+    return names
+
+
+def get_midi_bridge_port(name):
+    """The ALSA card and sequencer address of one of PipeWire's ALSA MIDI ports
+
+    name - JACK port name ("Midi-Bridge:...")
+    returns - (ALSA card number or None, sequencer client, sequencer port), or None if unknown
+    """
+
+    global midi_bridge_ports
+    if name not in midi_bridge_ports:
+        midi_bridge_ports = get_midi_bridge_ports()
+    return midi_bridge_ports.get(name)
+
+
+def a2j_port_name(client, port, is_capture):
+    """The name a2jmidid gives the JACK port of an ALSA sequencer port (without its "a2j:" client name)
+
+    client - ALSA sequencer client
+    port - ALSA sequencer port
+    is_capture - True for the port that receives from ALSA (a JACK output)
+    returns - "<client name> [<client>] (capture|playback): [<port>] <port name>", or None if the port is unknown
+    """
+
+    try:
+        client_name, port_name = get_alsa_seq_names()[(client, port)]
+    except KeyError:
+        return None
+    name = f"{client_name} [{client}] ({'capture' if is_capture else 'playback'}): [{port}] {port_name}"
+    # a2jmidid replaces any character JACK does not take in a port name with a space
+    return re.sub(r"[^A-Za-z0-9/_:()\[\]-]", " ", name)
+
+
+class jack2_raw_midi_port:
+    """A PipeWire ALSA MIDI port as jackd -X raw names it: the alias "in-hw-<card>-<device>-<subdevice>-<name>"
+    ("out-hw-..." for a playback port), so that build_midi_port_name gives it jack2's uid"""
+
+    def __init__(self, port, card, seq_port):
+        self.name = port.name
+        self.shortname = port.shortname
+        self.is_input = port.is_input
+        self.is_output = port.is_output
+        # The ALSA sequencer port of a card's rawmidi subdevice is device * 32 + subdevice
+        self.aliases = [f"{'in' if port.is_output else 'out'}-hw-{card}-{seq_port // 32}-{seq_port % 32}-{port.shortname}"]
+
+
 def build_midi_port_name(port):
     """Get default uid and friendly name for a port
 
@@ -1632,8 +1778,19 @@ def build_midi_port_name(port):
         return AUDIO2MIDI_UIDS[output], f"Audio \u2794 MIDI {output + 1}"
     elif port.name.startswith("BLE_MIDI:"):
         return port.aliases[0], port.aliases[1]
-    elif port.name.startswith("Midi-Bridge:"):
-        # PipeWire's ALSA MIDI ports: "Midi-Bridge:<ALSA port name> (capture|playback)"
+    elif port.name.startswith("Midi-Bridge:") and not isinstance(port, jack2_raw_midi_port):
+        # PipeWire's ALSA MIDI ports. jack2 gets a USB card's ports from jackd -X raw and every other ALSA MIDI port
+        # from a2jmidid: give each the uid and name it has under jack2, so its saved settings follow it.
+        seq = get_midi_bridge_port(port.name)
+        if seq:
+            card, client, seq_port = seq
+            if card is not None and (os.path.isfile(f"{ASOUND_DIR}/card{card}/usbbus") or
+                                     port.name.startswith("Midi-Bridge:f_midi")):
+                return build_midi_port_name(jack2_raw_midi_port(port, card, seq_port))
+            name = a2j_port_name(client, seq_port, port.is_output)
+            if name:
+                return f"a2j:{name}", name
+        # "Midi-Bridge:<ALSA port name> (capture|playback)"
         port_name = re.sub(r" \((capture|playback)\)$", "", port.name[12:])
         if port_name.startswith("f_midi"):
             return usb_gadget_midi_name(port)
@@ -1692,6 +1849,23 @@ def build_midi_port_name(port):
 
 def get_port_friendly_names():
     return midi_port_names
+
+
+def get_alsa_seq_client_jackname(client_name, client):
+    """Regular expression for the JACK MIDI ports of an ALSA sequencer client (e.g. Pure Data's)
+
+    client_name - ALSA sequencer client name
+    client - ALSA sequencer client number
+    returns - jack2: a2jmidid's ports, "<client name> [<client>] ..."; PipeWire: its Midi-Bridge ports
+    """
+
+    if jack_is_pipewire:
+        global midi_bridge_ports
+        midi_bridge_ports = get_midi_bridge_ports()
+        names = [name for name, seq in midi_bridge_ports.items() if seq[1] == client]
+        if names:
+            return "^(" + "|".join(re.escape(name) for name in names) + ")$"
+    return f"{client_name} \\[{client}\\]"
 
 
 def update_midi_port_aliases(port):
