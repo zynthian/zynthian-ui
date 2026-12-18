@@ -5,11 +5,18 @@
 # A plugin's place in the plugin menus, from plugin-db's answer for it (zynthian_plugin_qualification). Every word
 # shown is plugin-db's: nothing here works out a state, a tier or where a plugin runs.
 #
-#   a row     <title>  <state> · <runs>[ · <standing>]     qualified · shared · within
+#   a row     <title>                                     Dexed (PH)
+#   its tag   <state> · <runs>[ · <standing>]             qualified · shared · within
 #                                                          unqualified · alone
 #                                                          refused · not-loaded
 #   the detail panel: the sentences of the state, of its reason, of where it runs and of its source, the record's
 #   tier (in-process, isolated) and, where the record holds it, the latency at this rate and quantum against the line.
+#
+# A row is the plugin's title alone; its tag leads the card beside the list, for the highlighted row (owner 2026-12-03,
+# zynthian-ui#219): a list row is one line in one font, and on Zynthian V4 the
+# titles alone fill it, so a tag in the row was cut at the list's edge. The rows keep their order (by state, name or
+# latency) and their style: a plugin not loaded as things stand is painted in the warning colour, one that does not
+# load at all is greyed, and the card says why.
 #
 # A row plugin-db has no answer for (a jalv row, which plugin-hostd's records do not judge; an entry that is no
 # plugin; an entry the store does not hold) keeps its plain title.
@@ -21,7 +28,7 @@
 # never accepts it. A row whose
 # plugin is not loaded as things stand (refused, absent) carries the style BELOW (the screen paints it in the
 # warning colour) and comes after the others. An entry the catalogue or a refused add marked NOT_WORKING (it does
-# not load at all) is listed last, greyed, with its word; the detail panel says why.
+# not load at all) is listed last, greyed, its words on the card; the detail panel says why.
 #
 # A menu is ordered by state (the states in the order STATE_ORDER lists them, then in their own order), by name, or
 # by the latency plugin-db answers with, a row without one after the ones that have it. hosted_only keeps the rows
@@ -122,6 +129,20 @@ def tag(answer):
     return SEP.join(words)
 
 
+def card_tag(answer):
+    """The tag the card leads with for a plugin-hostd row (owner 2026-12-03, #219): the row's words (tag()) and, when
+    the record holds them at this rate and quantum, the latency against the line: 'qualified · shared · within ·
+    0 ms of 5 ms'. None for no answer."""
+    if not answer:
+        return None
+    text = tag(answer)
+    figures = answer.get("figures") or {}
+    if figures.get("latencyMs") is not None:
+        against = "" if figures.get("lineMs") is None else f" of {number_text(figures['lineMs'])} ms"
+        text += f"{SEP}{number_text(figures['latencyMs'])} ms{against}"
+    return text
+
+
 def number_text(n):
     return f"{n:.1f}" if isinstance(n, float) and n != int(n) else f"{n:.0f}"
 
@@ -203,7 +224,7 @@ def menu_entries(engines, answer_of, bar=DEFAULT_BAR, order="state", hosted_only
             continue
         ident = plugin_identity(key, info)
         if info.get("NOT_WORKING"):
-            rows.append((NOT_WORKING_RANK, n, key, f"{title}  not working{SEP}{info['NOT_WORKING']}", True, None, ident))
+            rows.append((NOT_WORKING_RANK, n, key, title, True, None, ident))
             continue
         # plugin-db's records are plugin-hostd's: they do not judge a jalv row
         answer = answer_of(info.get("URL", "")) if key.startswith("PH/") else None
@@ -215,7 +236,7 @@ def menu_entries(engines, answer_of, bar=DEFAULT_BAR, order="state", hosted_only
             continue
         if answer["runs"] == v.runs.notLoaded:
             marked.add(key)
-        rows.append((STATE_ORDER.index(answer["state"]), n, key, f"{title}  {tag(answer)}", False,
+        rows.append((STATE_ORDER.index(answer["state"]), n, key, title, False,
                      figure(answer, order), ident))
     rows = one_row_per_plugin(rows)
     if order == "state":

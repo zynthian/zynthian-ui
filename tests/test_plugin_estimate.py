@@ -40,7 +40,7 @@ class estimate_footer(plugin_hostd_case):
         self.assertEqual(refs, [(("urn:test:amp", "urn:test:nopin"),)])
         e = est.estimator(ph.estimate_steps, delay=0.0)
         e.request("k", 48000, 256, refs)
-        self.assertEqual(wait_for(e), ("k", "chain: +64 fr latency, 3.8 % CPU, 12.5 MB, 1 workers"))
+        self.assertEqual(wait_for(e), ("k", ("chain +64 fr \u00b7 3.8 % CPU \u00b7 12.5 MB \u00b7 1 workers", "")))
         self.assertIn("estimate 48000 256 urn:test:amp urn:test:nopin", fake.lines)
 
     def test_a_plugin_the_records_lack_is_counted_unknown(self):
@@ -49,7 +49,8 @@ class estimate_footer(plugin_hostd_case):
         e.request("k", 96000, 128, ["urn:test:amp", "urn:test:big"])
         # the member's reason is NO_RECORD's sentence from its owner, in the device's language
         no_record = est.reason(ph_protocol.reply_codes().code("reply.plugin-hostd.no-record"))
-        self.assertEqual(wait_for(e)[1], "chain: +0 fr latency, 1.5 %% CPU, RAM unknown, 1 workers, 1 unknown (member 2: %s)" % no_record)
+        self.assertEqual(wait_for(e)[1], ("chain +0 fr \u00b7 1.5 % CPU \u00b7 RAM unknown \u00b7 1 workers \u00b7 1 unknown",
+                                          "Not known in this chain: member 2, %s." % no_record.rstrip(". ")))
 
     def test_a_daemon_without_the_verb_says_unavailable_once_and_is_not_asked_again(self):
         fake = self.serve()
@@ -87,7 +88,7 @@ class estimate_footer(plugin_hostd_case):
             time.sleep(0.01)
             ph.figure_chain(chain, self.sm)
         self.assertEqual(ph.daemon.chain_figures[chain.chain_id][3],
-                         "chain: +64 fr latency, 3.8 % CPU, 12.5 MB, 1 workers")
+                         "chain +64 fr \u00b7 3.8 % CPU \u00b7 12.5 MB \u00b7 1 workers")
 
 
 if __name__ == "__main__":

@@ -156,7 +156,10 @@ class plugin_bar_screen(unittest.TestCase):
 
     def test_the_rows_not_loaded_are_painted_warning_and_a_plugin_that_does_not_load_is_greyed(self):
         self.engines["PH/Slow"].update(NOT_WORKING="does not load")
-        self.assertEqual(self.build("load-all"), [menu.FAST, menu.REFUSED, "Linear EQ (PH)  not working · does not load"])
+        # a row is the plugin's title; its words are on the card (owner 2026-12-03, #219)
+        self.assertEqual(self.build("load-all"), [menu.FAST, menu.REFUSED, menu.SLOW])
+        self.screen.index = 2
+        self.assertIn("does not load", self.screen.card_text(self.engines["PH/Slow"]))
         self.screen.listbox.itemconfig.assert_any_call(1, {'fg': "#warn"})
         self.screen.listbox.itemconfig.assert_any_call(2, {'fg': "#grey"})
         self.assertEqual(self.screen.listbox.itemconfig.call_count, 2)

@@ -5,7 +5,7 @@
 # What a chain will cost, as plugin-hostd's estimate verb answers it from the qualification records:
 #   estimate <rate> <quantum> <plugin-ref>...  =>  resp 0 <latency_frames> <cpu_percent> <ram_bytes> <workers> <unknown_count>
 # The figures are the daemon's, read by plugin-hostd's client (read_estimate); this file words them for a one-line
-# footer, and asks for them off the UI thread: debounced, one request in flight, the newest question the only one answered.
+# footer and, for the card, why a member is unknown; and asks for them off the UI thread: debounced, one request in flight, the newest question the only one answered.
 #
 # Copyright (C) 2026 Pau Aliagas <linuxnow@gmail.com>
 #
@@ -32,18 +32,24 @@ def reason(code):
 
 
 def footer(est):
-    """'chain: +64 fr latency, 12.5 % CPU, 48.0 MB, 2 workers[, 2 unknown (member 2: no record, ...)]';
-    'RAM unknown' where the daemon gives none. est: the figures as plugin-hostd's client reads them (read_estimate).
-    Members are counted from 1 here."""
+    """'chain +64 fr · 12.5 % CPU · 48.0 MB · 2 workers[ · 2 unknown]', 'RAM unknown' where the daemon gives none: the
+    chain's figures on one line (owner 2026-12-03, zynthian-ui#219: the line under the plugin lists fits the screen;
+    why a member is unknown is unknown_text's, on the card). est: the figures as plugin-hostd's client reads them
+    (read_estimate)."""
     ram = "RAM unknown" if est["ram_bytes"] is None else "%.1f MB" % (est["ram_bytes"] / 1e6)
-    text = "chain: +%d fr latency, %.1f %% CPU, %s, %d workers" % (est["latency_frames"], est["cpu_percent"], ram,
-                                                                  est["workers"])
+    words = ["chain +%d fr" % est["latency_frames"], "%.1f %% CPU" % est["cpu_percent"], ram, "%d workers" % est["workers"]]
     if est["unknown_count"]:
-        text += ", %d unknown" % est["unknown_count"]
-        if est["members"]:
-            text += " (" + ", ".join(f"member {m['member'] + 1}: {reason(m['code'])}"
-                                     for m in sorted(est["members"], key=lambda m: m["member"])) + ")"
-    return text
+        words.append("%d unknown" % est["unknown_count"])
+    return " \u00b7 ".join(words)
+
+
+def unknown_text(est):
+    """Why the records cannot answer for the chain's members, for the card: 'Not known in this chain: member 2,
+    <reason>; member 3, <reason>.'; '' when every member is known. Members are counted from 1 here."""
+    if not est["unknown_count"] or not est["members"]:
+        return ""
+    return "Not known in this chain: " + "; ".join(f"member {m['member'] + 1}, {reason(m['code']).rstrip('. ')}"
+                                                  for m in sorted(est["members"], key=lambda m: m["member"])) + "."
 
 
 class estimator:
@@ -51,7 +57,7 @@ class estimator:
     fetch(rate, quantum, refs) returns the figures or raises estimate_unavailable; any other exception is
     no figure for that question. request() waits delay seconds for the next one before asking; while a
     question is out, only the newest later one is kept. result is (key, text) for the newest answered
-    question, text None for no figure; the unavailable text is given once, then None."""
+    question, text (footer, unknown_text), or the unavailable text (given once, then None), or None for no figure."""
 
     def __init__(self, fetch, delay=DEBOUNCE):
         self.fetch = fetch
@@ -99,7 +105,8 @@ class estimator:
             return self.unavailable_text()
         self.asked += 1
         try:
-            return footer(self.fetch(rate, quantum, refs))
+            est = self.fetch(rate, quantum, refs)
+            return footer(est), unknown_text(est)
         except estimate_unavailable:
             self.unavailable = True
             return self.unavailable_text()

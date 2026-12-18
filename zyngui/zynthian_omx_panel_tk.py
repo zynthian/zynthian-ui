@@ -36,6 +36,7 @@ from zyngine import zynthian_omx_panel_data as panel_data  # the panel's data: t
 from zyngine import zynthian_panel_gestures as gestures
 from zyngui import zynthian_gui_config
 from zyngui import zynthian_gui_controller_tk as tk_look
+from zyngui import zynthian_text_fit as text_fit  # the one text fitter (#219)
 
 # omx-panel's PANEL_DISPLAY_AXES (the panel domain of the contract directory), by their declared codes: the words are
 # read, never written here; an unreadable declaration leaves every display without an axis, refused by name
@@ -138,44 +139,53 @@ class TkPanel:
         self.items.append(item)
         return item
 
-    @staticmethod
-    def fit(width, chars):
-        """A font height in px at which <chars> characters fit <width> px (a character about 0.6 of the height wide):
-        never above the UI's font size, never under 7 px."""
-        return int(max(7, min(zynthian_gui_config.font_size, width / (max(1, chars) * 0.6))))
-
     def measure(self, text, px):
         """The width in px of <text> in the UI's font at <px> px high: Tk's own measure on a real canvas, else about 0.6
-        of the height a character (as fit() takes it)."""
+        of the height a character (a recording canvas, which has no font)."""
         try:
-            from tkinter import font as tkfont
-            return tkfont.Font(root=self.c, family=zynthian_gui_config.font_family, size=-int(px)).measure(text)
+            return self.fonts().width(text, px)
         except Exception:
             return len(text) * 0.6 * px
 
+    def fonts(self):
+        """The UI's font family measured in pixels on this canvas (zynthian_text_fit.Fonts), made once."""
+        if getattr(self, "_fonts", None) is None:
+            self._fonts = text_fit.Fonts(zynthian_gui_config.font_family, root=self.c, pixels=True)
+        return self._fonts
+
+    @property
+    def ruler(self):
+        """This panel's measures as zynthian_text_fit takes them (width and linespace in px); measure() stays the one
+        the tests replace."""
+        return text_fit.Ruler(self.measure, self.linespace)
+
+    def linespace(self, px):
+        try:
+            return self.fonts().linespace(px)
+        except Exception:
+            return 1.2 * px
+
     def fitting(self, labels, width):
-        """(labels, px): the largest font, from the UI's size down to 7 px, at which every label measures within <width>;
-        where none fits even at 7 px, the words two labels or more share are dropped from them first ("Band 1" ->
-        "1", "HPF" stays), so a column's head is never drawn into the next one."""
-        def largest(texts):
-            for px in range(int(zynthian_gui_config.font_size), 6, -1):
-                if all(self.measure(t, px) <= width for t in texts):
-                    return px
-            return None
-        px = largest(labels)
-        if px is None:
+        """(labels, px): the largest font, from the UI's size down to MIN_FS, at which every label measures within
+        <width>; where none fits even there, the words two labels or more share are dropped from them first ("Band 1"
+        -> "1", "HPF" stays), so a column's head is never drawn into the next one; a head still too wide is cut."""
+        fs = zynthian_gui_config.font_size
+        got = text_fit.largest(labels, width, self.ruler, fs)
+        if got is None:
             words = [t.split() for t in labels]
             shared = {w for ws in words for w in ws if sum(w in other for other in words) > 1}
-            short = [" ".join(w for w in ws if w not in shared) or " ".join(ws) for ws in words]
-            px = largest(short)
-            labels = short
-        return labels, px or 7
+            labels = [" ".join(w for w in ws if w not in shared) or " ".join(ws) for ws in words]
+            got = text_fit.largest(labels, width, self.ruler, fs)
+        if got is None:
+            return [text_fit.cut(t, width, self.ruler, text_fit.MIN_FS) for t in labels], text_fit.MIN_FS
+        return labels, got[0]
 
-    def text(self, x, y, text, colour, anchor="nw", size=None):
+    def text(self, x, y, text, colour, anchor="nw", size=None, justify=None):
         """<size>: the font's height in px (Tk's negative size: pixels, whatever the display's dpi)."""
         px = size or max(8, int(zynthian_gui_config.font_size * 0.8))
         font = (zynthian_gui_config.font_family, -int(px))
-        return self.add(self.c.create_text(x, y, anchor=anchor, text=text, fill=colour, font=font))
+        kw = {"justify": justify} if justify else {}
+        return self.add(self.c.create_text(x, y, anchor=anchor, text=text, fill=colour, font=font, **kw))
 
     def build_section(self, section, indices, box):
         cfg = zynthian_gui_config
@@ -199,12 +209,59 @@ class TkPanel:
         if matrix and matrix.get("cells"):
             self.build_matrix(matrix, rest, inner)
             return
-        per_row = max(1, min(len(rest), int(inner.w // 72)))
-        rows = math.ceil(len(rest) / per_row)
-        cw, ch = inner.w / per_row, inner.h / rows
+        grid = self.grid([self.label_of(i) for i in rest], inner)
         for n, i in enumerate(rest):
-            r, k = divmod(n, per_row)
-            self.build_control(i, Box(inner.x + k * cw, inner.y + r * ch, cw, ch - 4))  # a row apart from the next
+            r, k = divmod(n, grid["cols"])
+            self.build_control(i, Box(inner.x + k * grid["cw"], inner.y + r * grid["ch"], grid["cw"], grid["ch"]),
+                               grid=grid)
+
+    VALUE_SAMPLE = "0.000"  # the value a cell is sized for; a longer one is fitted when it is shown (show_value)
+    SMALLEST_CONTROL = 16  # px: a grid whose controls come out smaller is not offered
+
+    def label_of(self, i):
+        return self.controls[i].get("label") or self.symbols[i]
+
+    def grid(self, labels, inner):
+        """The grid of a section's controls where they come out largest (owner 2026-12-03, #219): every
+        column count, each with one-line and two-line labels (zynthian_text_fit, one
+        size for the section, words whole); legible labels first (READABLE of the UI's size); among the grids within a
+        tenth of the biggest control, the fewest empty cells, then the biggest label. A cell holds its label, its
+        control and its value as one group, a row apart from the next. Returns cols, rows, cw, ch, lp (label px),
+        lines ({label: lines}), lh (the label block's height), vp, vh (the value's), size (the control's)."""
+        fs = zynthian_gui_config.font_size
+        n = len(labels)
+        floor = max(text_fit.MIN_FS, round(text_fit.READABLE * fs))
+        cands = []
+        for cols in range(1, n + 1):
+            rows = math.ceil(n / cols)
+            cw, ch = inner.w / cols, inner.h / rows
+            vp = text_fit.line(self.VALUE_SAMPLE, cw - 6, self.ruler, fs)[0]
+            vh = self.linespace(vp)
+            for max_lines in (1, 2):
+                got = text_fit.largest(labels, cw - 6, self.ruler, fs, max_lines=max_lines)
+                if not got:
+                    continue
+                lp, lines = got
+                lh = self.linespace(lp) * max(len(v) for v in lines.values())
+                size = min(cw - 8, ch - lh - vh - 8 - max(6, vh // 2), 0.9 * min(cw, ch))
+                if size < self.SMALLEST_CONTROL:
+                    continue
+                cands.append((lp >= floor, size, cols * rows - n, lp,
+                              dict(cols=cols, rows=rows, cw=cw, ch=ch, lp=lp, lines=lines, lh=lh, vp=vp, vh=vh,
+                                   size=int(size))))
+        legible = [c for c in cands if c[0]] or cands
+        if legible:
+            top = max(c[1] for c in legible)
+            return min((c for c in legible if c[1] >= 0.9 * top), key=lambda c: (c[2], -c[3], -c[1]))[4]
+        # no grid gives a control of SMALLEST_CONTROL: one row, labels at MIN_FS cut to their cells
+        cols = max(1, n)
+        cw, ch = inner.w / cols, inner.h
+        lp = text_fit.MIN_FS
+        lines = {t: [text_fit.cut(t, cw - 6, self.ruler, lp)] for t in labels}
+        vp = lp
+        lh, vh = self.linespace(lp), self.linespace(vp)
+        return dict(cols=cols, rows=1, cw=cw, ch=ch, lp=lp, lines=lines, lh=lh, vp=vp, vh=vh,
+                    size=int(max(8, min(cw - 8, ch - lh - vh - 8))))
 
     def build_matrix(self, matrix, indices, box):
         """A section laid out as its matrix: a column per head, a row per row, each cell the control the layout names
@@ -223,11 +280,10 @@ class TkPanel:
         labels, px = self.fitting([h.get("label") or "" for h in heads[:ncols]], cw - 2)
         for k, label in enumerate(labels):
             self.text(box.x + lw + (k + 0.5) * cw, box.y, label, cfg.color_tx, anchor="n", size=px)
-        longest = max([len(r.get("label") or "") for r in rows] + [1])
+        row_labels, row_px = self.fitting([(rows[r].get("label") if r < len(rows) else "") or "" for r in range(len(cells))],
+                                          lw - 2)
         for r, row in enumerate(cells):
-            label = rows[r].get("label") if r < len(rows) else ""
-            self.text(box.x, box.y + hh + (r + 0.5) * ch, label or "", cfg.color_tx_off, anchor="w",
-                      size=self.fit(lw - 2, longest))
+            self.text(box.x, box.y + hh + (r + 0.5) * ch, row_labels[r], cfg.color_tx_off, anchor="w", size=row_px)
             for k, symbol in enumerate(row):
                 if symbol is not None and str(symbol) in self.symbols:
                     self.build_control(self.symbols.index(str(symbol)),
@@ -237,32 +293,48 @@ class TkPanel:
 
     # ---- a control: knob, switch or selector, the controller's drawing at the cell's size
 
-    def build_control(self, i, box, labelled=True):
-        """<labelled>: the control's label above it; a matrix's cell is named by its head and its row instead."""
+    def build_control(self, i, box, labelled=True, grid=None):
+        """<labelled>: the control's label above it; a matrix's cell is named by its head and its row instead. <grid>:
+        the section's grid (grid()): the label, the control and the value as one group centred in the cell; without
+        it (a matrix's cell) the label at the cell's top and the value at its foot."""
         cfg = zynthian_gui_config
         z = self.zctrls.get(self.symbols[i])
-        label = self.controls[i].get("label") or self.symbols[i]
+        label = self.label_of(i)
         cell = {"box": box}
-        label_px = self.fit(box.w - 2, len(label)) if labelled else 0
-        value_px = self.fit(box.w - 2, 7)
-        # a cell too short for its texts drops the value first, then the label: texts never overlap a control
-        if box.h < label_px + value_px + 14:
-            value_px = 0
-        if box.h < label_px + 12:
-            labelled, label_px = False, 0
-        if labelled:
-            cell["label"] = self.text(box.x + box.w / 2, box.y + 1, label, cfg.color_tx_off, anchor="n", size=label_px)
+        if grid:
+            label_px, value_px, size = grid["lp"], grid["vp"], grid["size"]
+            group = grid["lh"] + 3 + size + 3 + grid["vh"]
+            gtop = box.y + (box.h - group) / 2
+            lines = grid["lines"].get(label) or [label]
+            ls = self.linespace(label_px)
+            cell["label"] = self.text(box.x + box.w / 2, gtop + grid["lh"] - ls * len(lines), "\n".join(lines),
+                                      cfg.color_tx_off, anchor="n", size=label_px, justify="center")
+            top = gtop + grid["lh"] + 3
+            value_y, value_anchor = top + size + 3, "n"
+        else:
+            label_px = text_fit.line(label, box.w - 2, self.ruler, cfg.font_size)[0] if labelled else 0
+            value_px = text_fit.line(self.VALUE_SAMPLE, box.w - 2, self.ruler, cfg.font_size)[0]
+            # a cell too short for its texts drops the value first, then the label: texts never overlap a control
+            if box.h < label_px + value_px + 14:
+                value_px = 0
+            if box.h < label_px + 12:
+                labelled, label_px = False, 0
+            if labelled:
+                cell["label"] = self.text(box.x + box.w / 2, box.y + 1, text_fit.cut(label, box.w - 2, self.ruler, label_px),
+                                          cfg.color_tx_off, anchor="n", size=label_px)
+            top = box.y + (label_px + 3 if labelled else 1)  # the label above, the value below: the control between
+            size = int(max(8, min(box.w - 4, box.y + box.h - top - value_px - 3)))
+            value_y, value_anchor = box.y + box.h - 1, "s"
         self.cells[i] = cell
         if z is None:  # a control no controller answers: its label alone
             cell["kind"] = None
             return
         kind = {"switch": "switch", "selector": "selector", "fader": "knob"}[gestures.widget_of(z)]
         cell["kind"] = kind
-        top = label_px + 3 if labelled else 1  # the label above, the value below: the control between, never over them
-        size = int(max(8, min(box.w - 4, box.h - top - value_px - 3)))
-        cx, cy = box.x + box.w / 2, box.y + top + size / 2
+        cx, cy = box.x + box.w / 2, top + size / 2
         if value_px:
-            cell["value"] = self.text(cx, box.y + box.h - 1, "", cfg.color_ctrl_tx, anchor="s", size=value_px)
+            cell["value"] = self.text(cx, value_y, "", cfg.color_ctrl_tx, anchor=value_anchor, size=value_px)
+            cell["value_fit"] = (box.w - 4, value_px)
         if kind == "knob":
             r = size / 2
             cell["centre"] = (cx, cy, r)
@@ -612,6 +684,16 @@ class TkPanel:
     def set_travel(self, *args):
         pass  # the travel is the controller's own (Travel.of), read by the gestures
 
+    def show_value(self, cell, text):
+        """A value's text in its cell: at the cell's value size when it fits, else smaller down to MIN_FS, else cut
+        (zynthian_text_fit.line): a long word ("Sawtooth Up") never runs into the next cell."""
+        room, px = cell.get("value_fit") or (None, None)
+        if room is None:
+            self.c.itemconfig(cell["value"], text=text)
+            return
+        size, shown = text_fit.line(str(text), room, self.ruler, px)
+        self.c.itemconfig(cell["value"], text=shown, font=(zynthian_gui_config.font_family, -int(size)))
+
     def set_value(self, i, fraction, text):
         cell = self.cells.get(i)
         if not cell:
@@ -619,7 +701,7 @@ class TkPanel:
         f = min(1.0, max(0.0, fraction))
         kind = cell.get("kind")
         if "value" in cell:
-            self.c.itemconfig(cell["value"], text=text)
+            self.show_value(cell, text)
         if kind == "knob":
             cx, cy, r = cell["centre"]
             if "pointer" in cell:
@@ -651,7 +733,7 @@ class TkPanel:
         if not cell:
             return
         if "value" in cell:
-            self.c.itemconfig(cell["value"], text=text)
+            self.show_value(cell, text)
         if cell.get("kind") == "selector":
             l, t, r, b = cell["strip"]
             seg = (r - l) / max(1, count)

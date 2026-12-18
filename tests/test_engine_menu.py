@@ -55,6 +55,7 @@ def load_screen():
         "zyngui.zynthian_gui_selector": stand_in("zyngui.zynthian_gui_selector", zynthian_gui_selector=selector),
         "zyngui.zynthian_gui_controller": stand_in("zyngui.zynthian_gui_controller", zynthian_gui_controller=object),
         "zyngine.zynthian_lv2": stand_in("zyngine.zynthian_lv2", engines_by_type={}),
+        "zyngui.zynthian_text_fit": stand_in("zyngui.zynthian_text_fit"),
     }
     with mock.patch.dict(sys.modules, modules), \
             mock.patch.object(sys.modules["zyngine"], "zynthian_lv2", modules["zyngine.zynthian_lv2"], create=True):
@@ -71,9 +72,10 @@ screen_module = load_screen()
 # the golden answer of plugin-db each plugin of the menu is given
 ANSWERS = {"lv2:urn:q:slow": "qualified-over-the-line", "lv2:urn:q:fast": "qualified", "lv2:urn:q:refused": "refused",
            "lv2:urn:q:pending": "measurement-pending"}
-FAST = "Fast Comp (PH)  qualified · shared · within"
-SLOW = "Linear EQ (PH)  qualified · shared · over"
-REFUSED = "Refused Amp (PH)  refused · not-loaded"
+# a row is the plugin's title; its tag leads the card (owner 2026-12-03, #219)
+FAST = "Fast Comp (PH)"
+SLOW = "Linear EQ (PH)"
+REFUSED = "Refused Amp (PH)"
 
 
 def info(name, url, enabled=True, title=None):
@@ -106,6 +108,7 @@ class engine_menu(unittest.TestCase):
         s.cat_index, s.show_all, s.engine_info_dirty, s.index, s.context_index = 0, False, False, 0, {}
         s.list_order, s.hosted_only, s.bar = "state", False, "warn-on-crashes"
         s.update_list = lambda: None
+        s.fit_lists = lambda: None  # the lists' size is tests/test_zones_fit.py's, in real Tk
         self.screen = s
 
     def build(self, bar="warn-on-crashes"):
@@ -122,7 +125,7 @@ class engine_menu(unittest.TestCase):
         self.assertEqual(asked[0][-4:], ["--rate", "48000", "--quantum", "256"])
         self.screen.cat_index = 1
         self.screen.fill_list()
-        self.assertEqual([row[2] for row in self.screen.filled], ["New Delay (PH)  unqualified · alone"])
+        self.assertEqual([row[2] for row in self.screen.filled], ["New Delay (PH)"])
 
     def test_load_all_lists_the_one_not_loaded_marked(self):
         self.assertEqual(self.build("load-all"), [SLOW, FAST, REFUSED])
@@ -135,7 +138,7 @@ class engine_menu(unittest.TestCase):
 
     def test_a_plugin_that_does_not_load_is_listed_greyed(self):
         self.engines["PH/Refused"].update(NOT_WORKING="does not load", NOT_WORKING_WHY="why (LV2_ADAPTER_REFUSED)")
-        self.assertEqual(self.build()[-1], "Refused Amp (PH)  not working · does not load")
+        self.assertEqual(self.build()[-1], "Refused Amp (PH)")
         self.screen.listbox.itemconfig.assert_called_once_with(2, {'fg': "#grey"})
 
     def test_a_plugin_is_added_without_a_question_unless_plugin_hostd_refused_it(self):
@@ -216,6 +219,20 @@ class engine_menu(unittest.TestCase):
         self.engines["JV/Refused"] = dict(self.engines["PH/Refused"])
         self.screen.show_details("JV/Refused")
         self.assertNotIn("below_bar", self.screen.zyngui.screens['help'].set_html.call_args.args[0])
+
+    def test_the_card_leads_with_the_rows_tag_and_says_why_a_member_is_unknown(self):
+        self.build()
+        self.screen.index = [row[0] for row in self.screen.list_data].index("PH/Fast")
+        fast = self.engines["PH/Fast"] | {"DESCR": "A comp", "FORMAT_LINE": "LV2, run by plugin-hostd"}
+        tag = tiers.card_tag(plugin_db_stub.expect("qualified"))
+        self.assertTrue(tag.startswith("qualified \u00b7 shared \u00b7 within"), tag)
+        self.assertEqual(self.screen.card_text(fast), f"{tag}\n\nLV2, run by plugin-hostd\n\nA comp")
+        self.screen.estimate_unknown = "Not known in this chain: member 2, no record."
+        self.assertEqual(self.screen.card_text(fast), f"{tag}\n\nLV2, run by plugin-hostd\n\n"
+                         "Not known in this chain: member 2, no record.\n\nA comp", "the description last: a cut ends it")
+        self.screen.list_data = [("JV/Fast", 0, "Fast Comp", "Fast Comp")]
+        self.screen.index = 0
+        self.assertFalse(self.screen.card_text(fast).startswith("qualified"), "a jalv row has no plugin-db tag")
 
     def test_the_info_panel_says_why_a_plugin_does_not_work(self):
         amp = {"NAME": "Refused Amp", "TYPE": "Audio Effect", "CAT": "Dynamics", "QUALITY": 0, "COMPLEX": 0,

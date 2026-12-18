@@ -41,6 +41,7 @@ from zyngui import zynthian_gui_config
 from zyngui.zynthian_gui_base import zynthian_gui_base
 from zyngui.zynthian_gui_selector import zynthian_gui_selector
 from zyngui.zynthian_gui_controller import zynthian_gui_controller
+from zyngui import zynthian_text_fit as text_fit  # the one text fitter (#219)
 
 # ------------------------------------------------------------------------------
 # Zynthian Engine Selection GUI Class
@@ -128,7 +129,11 @@ class zynthian_gui_engine(zynthian_gui_selector):
             pady=self.pady,
             sticky="news")
 
-        # One line under the lists: what the chain costs with the highlighted plugin in it
+        self.build_estimate_label()
+        self.build_info_card()
+
+    def build_estimate_label(self):
+        """The line under the lists: what the chain costs with the highlighted plugin in it."""
         self.estimate_label = tkinter.Label(
             self.main_frame, text="", anchor="w", bd=0,
             font=("sans-serif", int(0.8 * zynthian_gui_config.font_size)),
@@ -136,6 +141,8 @@ class zynthian_gui_engine(zynthian_gui_selector):
         self.estimate_label.grid(row=self.layout['rows'], column=0, columnspan=self.layout['columns'],
                                  padx=self.padx, sticky="we")
 
+    def build_info_card(self):
+        """The card beside the list: the highlighted entry's stars, gears and words."""
         # Canvas for engine info
         self.info_canvas = tkinter.Canvas(
             self.main_frame,
@@ -145,6 +152,8 @@ class zynthian_gui_engine(zynthian_gui_selector):
             highlightthickness=0,
             bg=zynthian_gui_config.color_bg)
         self.info_canvas.bind('<ButtonRelease-1>', self.cb_info_press)
+        # laid out again at its real size once the grid gives it one (place_card)
+        self.info_canvas.bind('<Configure>', lambda e: self.update_info() if getattr(self, "list_data", None) else None)
         # Position at top of column containing selector
         self.info_canvas.grid(row=0, column=self.layout['list_pos'][1] + 1, rowspan=4, sticky="news")
 
@@ -229,12 +238,8 @@ class zynthian_gui_engine(zynthian_gui_selector):
         self.main_frame.columnconfigure(2, minsize=ctrl_width, weight=self.sidebar_shown)
         if self.info_canvas:
             self.info_canvas.configure(height=int(0.6 * self.height))
-            ctrl_width = int(self.layout['ctrl_width'] * self.width)
-            star_fs = int(ctrl_width * 0.16)
-            xpos = int(0.1 * star_fs)
-            info_width = ctrl_width - xpos
-            self.info_canvas.itemconfigure("stars", font=(zynthian_gui_config.font_family, star_fs))
-            self.info_canvas.itemconfigure(self.description_label, width=info_width)
+            if getattr(self, "list_data", None):
+                self.update_info()  # the card is laid out again for its new size (place_card)
 
     def get_info(self, eng_code=None):
         if not eng_code:
@@ -249,10 +254,61 @@ class zynthian_gui_engine(zynthian_gui_selector):
         eng_info = self.get_info()
         quality_stars = "★" * eng_info.get("QUALITY", 0)
         self.info_canvas.itemconfigure(self.quality_stars_label, text=quality_stars)
-        complexity_stars = "⚙️" * eng_info["COMPLEX"]
+        complexity_stars = "⚙️" * eng_info.get("COMPLEX", 0)
         self.info_canvas.itemconfigure(self.complexity_stars_label, text=complexity_stars)
-        self.info_canvas.itemconfigure(self.description_label,
-                                       text=self.description_text(eng_info, self.below_bar_text(eng_info)))
+        self.place_card(self.card_text(eng_info))
+
+    estimate_unknown = ""  # why a member of the chain is unknown, from the last estimate (the card shows it)
+
+    def card_text(self, eng_info):
+        """The card's words under the stars (owner 2026-12-03, #219): the row's
+        tag with its latency figure (zynthian_plugin_tiers.card_tag), the format line, why it does not work, why a
+        member of the chain is unknown, and the description. plugin-db's sentences are on the details screen (show_details),
+        which a tap on the card opens."""
+        rows = getattr(self, "list_data", None) or []
+        code = rows[self.index][0] if 0 <= self.index < len(rows) else None
+        tag = zynthian_plugin_tiers.card_tag(self.plugin_answer(eng_info)) if (code or "").startswith("PH/") else None
+        # the description last: a long one is the part the card's fit may cut ('... tap for more'), never the reasons
+        said = self.description_text(dict(eng_info, DESCR=""), self.estimate_unknown or None)
+        return "\n\n".join(t for t in (tag, said, (eng_info.get("DESCR") or "").strip()) if t)
+
+    def card_size(self):
+        """(width, height) of the card: the canvas's own once it is mapped; before that (the first show), its column of
+        the layout and the body's height less the cost line, which is what the grid gives it. A card given a size of
+        its own (a test) keeps it."""
+        c = self.info_canvas
+        w, h = c.winfo_width(), c.winfo_height()
+        if w > 1 and h > 1:
+            return w, h
+        w, h = int(float(c.cget("width"))), int(float(c.cget("height")))
+        if w > 1 and h > int(0.6 * self.height):
+            return w, h
+        return int(self.layout['ctrl_width'] * self.width), self.height - self.estimate_label.winfo_reqheight()
+
+    def place_card(self, text):
+        """The stars, the gears and <text> stacked in the card, each 2 px below the last, all inside it: the stars no
+        taller than 7 % of the screen, the text fitted to the room left (zynthian_text_fit.block: words whole, down to
+        MIN_FS, '... tap for more' at worst)."""
+        c = self.info_canvas
+        w, h = self.card_size()
+        family = zynthian_gui_config.font_family
+        stars = text_fit.Fonts(family, root=c)
+        star_fs = int(self.layout['ctrl_width'] * self.width * 0.16)
+        cap = 0.07 * getattr(zynthian_gui_config, "display_height", self.height)
+        while star_fs > text_fit.MIN_FS and stars.linespace(star_fs) > cap:
+            star_fs -= 1
+        x = 2
+        c.itemconfigure("stars", font=(family, star_fs), width=0)
+        y = 0
+        for bg, fg in ((self.quality_stars_bg_label, self.quality_stars_label),
+                       (self.complexity_stars_bg_label, self.complexity_stars_label)):
+            c.coords(bg, x, y)
+            c.coords(fg, x, y)
+            y = c.bbox(bg)[3] + 2
+        sans = text_fit.Fonts("sans-serif", root=c)
+        size, lines = text_fit.block(text, w - x - 2, h - y - 2, sans, int(0.8 * zynthian_gui_config.font_size))
+        c.coords(self.description_label, x, y)
+        c.itemconfigure(self.description_label, text="\n".join(lines), font=sans.spec(size), width=0)
 
     @staticmethod
     def not_working_text(eng_info):
@@ -430,10 +486,22 @@ class zynthian_gui_engine(zynthian_gui_selector):
             self.engine_info_dirty = False
 
         super().fill_list()
+        self.fit_lists()
         for i in greyed:
             self.listbox.itemconfig(i, {'fg': zynthian_gui_config.color_tx_off})
         for i in below:
             self.listbox.itemconfig(i, {'fg': zynthian_gui_config.color_warn})
+
+    def fit_lists(self):
+        """The plugin list's and the categories' text at the largest size, from the UI's down to MIN_FS, at which their
+        longest entry fits its column (owner 2026-12-03, #219, section 8): a row is one line in one font."""
+        fonts = text_fit.Fonts(zynthian_gui_config.font_family, root=self.listbox)
+        padx = sum(self.padx) if isinstance(self.padx, (tuple, list)) else 2 * self.padx
+        for box, share, texts in ((self.listbox, 'list_width', [str(row[2]) for row in self.list_data]),
+                                  (self.listbox2, 'list2_width', [str(t) for t in self.engine_cats or []])):
+            room = int(self.width * self.layout[share]) - padx - 2 * int(box.cget("bd")) - 2
+            got = text_fit.largest(texts, room, fonts, zynthian_gui_config.font_size)
+            box.configure(font=fonts.spec(got[0] if got else text_fit.MIN_FS))
 
     def select(self, index=None, set_zctrl=True):
         super().select(index, set_zctrl)
@@ -468,9 +536,19 @@ class zynthian_gui_engine(zynthian_gui_selector):
         elif self.shown and self.estimate_key[3]:
             self.main_frame.after(150, self.poll_estimate)
 
-    def set_estimate_text(self, text):
-        self.estimate_text = text
-        self.estimate_label.configure(text=text)
+    def set_estimate_text(self, result):
+        """<result>: the estimator's (line, why a member is unknown), or a line, or nothing. The line is fitted to the
+        screen's width (zynthian_text_fit.line); the reason goes to the card (owner 2026-12-03, #219)."""
+        line, unknown = result if isinstance(result, tuple) else (result or "", "")
+        self.estimate_text = line
+        sans = text_fit.Fonts("sans-serif", root=self.estimate_label)
+        padx = sum(self.padx) if isinstance(self.padx, (tuple, list)) else 2 * self.padx
+        size, shown = text_fit.line(line, self.width - padx - 2, sans, int(0.8 * zynthian_gui_config.font_size))
+        self.estimate_label.configure(text=shown, font=sans.spec(size))
+        if unknown != self.estimate_unknown:
+            self.estimate_unknown = unknown
+            if getattr(self, "list_data", None) and self.info_canvas:
+                self.update_info()
 
     def select_action(self, i, t='S'):
         if t == 'S':

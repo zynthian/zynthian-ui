@@ -215,20 +215,35 @@ class the_menu(unittest.TestCase):
 
     def test_by_state_the_ones_that_run_first_and_the_ones_not_loaded_left_out_by_default(self):
         self.assertEqual(self.rows(), [
-            ("PH/Slow", "Linear EQ (PH)  qualified · shared · over", False),
-            ("PH/Fast", "Fast Comp (PH)  qualified · shared · within", False),
-            ("PH/Alone", "Alone Synth (PH)  isolated-only · alone · within", False),
-            ("PH/NoCell", "No Cell (PH)  conditions-unmet · alone", False),
-            ("PH/Pending", "Pending (PH)  unqualified · alone", False),
+            ("PH/Slow", "Linear EQ (PH)", False),
+            ("PH/Fast", "Fast Comp (PH)", False),
+            ("PH/Alone", "Alone Synth (PH)", False),
+            ("PH/NoCell", "No Cell (PH)", False),
+            ("PH/Pending", "Pending (PH)", False),
             ("ZY", "ZynAddSubFX", False),
             ("PH/Unknown", "Unknown (PH)", False),
             ("JV/Refused", "Refused Amp", False),
         ])
 
+    def test_the_rows_tags_are_the_cards_words(self):
+        # owner 2026-12-03 (#219): a row is its title; the words it carried lead the card (card_tag), the latency
+        # against the line after them where the record holds it
+        for name, words in (("slow", "qualified · shared · over"), ("fast", "qualified · shared · within"),
+                            ("alone", "isolated-only · alone · within"), ("nocell", "conditions-unmet · alone"),
+                            ("pending", "unqualified · alone"), ("refused", "refused · not-loaded"),
+                            ("gone", "absent · not-loaded")):
+            answer = expect(self.ANSWERS[f"urn:q:{name}"])
+            self.assertEqual(tiers.tag(answer), words, name)
+            card = tiers.card_tag(answer)
+            self.assertTrue(card.startswith(words), card)
+            if (answer.get("figures") or {}).get("latencyMs") is not None:
+                self.assertRegex(card, r" · [0-9.]+ ms( of [0-9.]+ ms)?$")
+        self.assertIsNone(tiers.card_tag(None))
+
     def test_load_all_lists_the_refused_and_the_absent_marked_after_the_others(self):
         rows = self.rows(bar="load-all")
-        self.assertEqual(rows[-2:], [("PH/Refused", "Refused Amp (PH)  refused · not-loaded", tiers.BELOW),
-                                     ("PH/Gone", "Gone (PH)  absent · not-loaded", tiers.BELOW)])
+        self.assertEqual(rows[-2:], [("PH/Refused", "Refused Amp (PH)", tiers.BELOW),
+                                     ("PH/Gone", "Gone (PH)", tiers.BELOW)])
         self.assertEqual(len(rows), 10, "the jalv row of the refused plugin gives way to no one: it is another engine")
         self.assertIn(("JV/Refused", "Refused Amp", False), rows)
 
@@ -257,7 +272,7 @@ class the_menu(unittest.TestCase):
         engines = self.engines()
         engines["PH/Fast"]["NOT_WORKING"] = "does not load"
         rows = self.rows(engines, bar="load-all")
-        self.assertEqual(rows[-1], ("PH/Fast", "Fast Comp (PH)  not working · does not load", True))
+        self.assertEqual(rows[-1], ("PH/Fast", "Fast Comp (PH)", True))
 
     def test_a_plugin_in_two_formats_is_one_row_the_better_placed(self):
         clap = "clap:/usr/lib/clap/Kars.clap#studio.kx.distrho.Kars"
