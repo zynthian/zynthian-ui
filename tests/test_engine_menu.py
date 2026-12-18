@@ -138,16 +138,16 @@ class engine_menu(unittest.TestCase):
         self.assertEqual(self.build()[-1], "Refused Amp (PH)  not working · does not load")
         self.screen.listbox.itemconfig.assert_called_once_with(2, {'fg': "#grey"})
 
-    def test_a_plugin_is_added_without_a_question_whatever_its_answer(self):
+    def test_a_plugin_is_added_without_a_question_unless_plugin_hostd_refused_it(self):
+        # the refused row asks first: tests/test_run_isolated.py
         self.screen.chain_manager.engine_info = self.engines
         self.screen.zyngui.modify_chain_status = {"type": "Audio Effect", "midi_thru": False}
         self.screen.bar = "load-all"
-        self.screen.list_data = [("PH/Pending", 0, "", ""), ("PH/Refused", 1, "", "")]
-        for n, engine in enumerate(("PH/Pending", "PH/Refused")):
-            self.screen.select_action(n)
-            self.screen.zyngui.show_confirm.assert_not_called()
-            self.assertEqual(self.screen.zyngui.modify_chain_status["engine"], engine)
-        self.assertEqual(self.screen.zyngui.modify_chain.call_count, 2)
+        self.screen.list_data = [("PH/Pending", 0, "", "")]
+        self.screen.select_action(0)
+        self.screen.zyngui.show_confirm.assert_not_called()
+        self.assertEqual(self.screen.zyngui.modify_chain_status["engine"], "PH/Pending")
+        self.assertEqual(self.screen.zyngui.modify_chain.call_count, 1)
 
     def test_a_jalv_row_is_not_judged_by_plugin_hostds_record(self):
         self.engines["JV/Refused"] = info("Refused Amp", "urn:q:refused", title="Refused Amp")

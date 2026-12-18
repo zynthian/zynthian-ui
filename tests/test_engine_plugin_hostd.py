@@ -1824,11 +1824,11 @@ class test_below_bar(plugin_hostd_case):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def test_a_refused_plugin_is_accepted_and_added_in_a_worker_of_its_own(self):
+    def test_a_refused_plugin_the_person_ran_isolated_is_accepted_and_added_in_a_worker_of_its_own(self):
         self.qualify("refused")
         with mock.patch.object(fake_plugin_hostd, "REFUSED", {"urn:test:amp"}):
             fake = self.serve()
-            proc = self.add(self.chain(), "PH/Amp")
+            proc = self.add(self.chain(), "PH/Amp", xconfig={"plugin": "urn:test:amp", "isolated": True})
         lines = [l for l in fake.lines if l.split()[0] in ("pin_accept", "add")]
         self.assertEqual(lines, ["pin_accept urn:test:amp", add_line("urn:test:amp", 1000, "own")])
         self.assertEqual(proc.engine.replay_lines()[0], add_line("urn:test:amp", 1000, "own"))

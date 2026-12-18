@@ -484,15 +484,43 @@ class zynthian_gui_engine(zynthian_gui_selector):
                     self.engine_info_dirty = True
                     self.update_list()
                 else:
-                    self.choose_engine(engine)
+                    self.choose_or_ask(engine)
         elif t == 'B':
             if not self.back_action():
                 self.show_all = True
                 self.get_engines_by_cat()
                 self.update_list()
 
-    def choose_engine(self, engine):
+    def refused_by_plugin_hostd(self, engine):
+        """Whether plugin-hostd's record refuses this plugin-hostd entry: its row is marked and its add is refused until
+        the person runs it isolated."""
+        info = self.chain_manager.engine_info.get(engine)
+        if not info or not engine.startswith("PH/"):
+            return False
+        answer = self.plugin_answer(info)
+        return bool(answer) and answer["state"] == zynthian_plugin_tiers.v.states.refused
+
+    def choose_or_ask(self, engine):
+        """Add the plugin, except a refused one: its row says why and offers the one override, Run isolated, a worker of
+        its own (never mod-host or jalv, never by itself); the choice goes with the add and rides the chain's snapshot."""
+        if not self.refused_by_plugin_hostd(engine):
+            self.choose_engine(engine)
+            return
+        info = self.chain_manager.engine_info[engine]
+        reason = zynthian_plugin_tiers.answer_text(self.plugin_answer(info))
+        self.zyngui.show_confirm(
+            f"{info['NAME']}: {reason}\n\nRun isolated: it runs in a worker of its own, so a crash stays there. "
+            "Saved with the chain.", self.run_isolated, engine)
+
+    def run_isolated(self, engine):
+        """The person chose Run isolated on a refused row: the add carries it in the engine's own config."""
+        self.choose_engine(engine, {"plugin": self.chain_manager.engine_info[engine]["URL"], "isolated": True})
+
+    def choose_engine(self, engine, engine_config=None):
         self.zyngui.modify_chain_status["engine"] = engine
+        self.zyngui.modify_chain_status.pop("engine_config", None)
+        if engine_config:
+            self.zyngui.modify_chain_status["engine_config"] = engine_config
         if "chain_id" in self.zyngui.modify_chain_status:
             # Modifying existing chain
             pass

@@ -1727,6 +1727,7 @@ class zynthian_engine_plugin_hostd(zynthian_engine):
         self.instance = None
         self.placement = None  # own when the plugin is below our bar and runs in a worker of its own
         self.place_request = None  # the person's placement mode, rides the snapshot; None is auto
+        self.run_isolated = False  # the person ran a plugin plugin-hostd refused anyway, alone (L12): rides the snapshot
         self.placed = None  # (placement, [reasons]) as the last add or place answered them, see take_placement
         self.keeps_alone = False  # the daemon refused a mode the qualification forbids: it keeps this plugin alone
         self.restored = False  # a snapshot's extended config reached this engine: a person's choices are in it, none is inherited
@@ -1775,7 +1776,8 @@ class zynthian_engine_plugin_hostd(zynthian_engine):
         name = zynautoconnect.hosted_client(self.instance)
         held = daemon.held_state(self.instance) if name is None else None
         if held is not None:
-            if zynthian_plugin_tiers.plugin_bar() != plugin_db_words.bar.qualifiedOnly:
+            if zynthian_plugin_tiers.plugin_bar() != plugin_db_words.bar.qualifiedOnly and \
+                    (held != HELD_REFUSED or self.run_isolated):  # a refused one is accepted only by the person's choice
                 daemon.accept_below_bar(self.plugin_uri)
                 name = zynautoconnect.hosted_client(self.instance)
             if name is None:
@@ -1845,10 +1847,12 @@ class zynthian_engine_plugin_hostd(zynthian_engine):
             return None
         refused = answer["state"] == plugin_db_words.states.refused
         if refused:
-            if zynthian_plugin_tiers.plugin_bar() != plugin_db_words.bar.qualifiedOnly:
+            if self.run_isolated and zynthian_plugin_tiers.plugin_bar() != plugin_db_words.bar.qualifiedOnly:
                 daemon.accept_below_bar(self.plugin_uri)
             else:
-                # qualified-only is the user saying no to refused plugins: the pin is refused again and the add says why
+                # never by itself: only the person's "Run isolated" on the refused row (run_isolated) accepts the pin.
+                # Without it, or under qualified-only (the user saying no to refused plugins), the choice the daemon may
+                # keep from an earlier time is taken back and the add says why
                 daemon.revoke_below_bar(self.plugin_uri)
         return "own" if refused or answer["runs"] == plugin_db_words.runs.alone else None
 
@@ -2814,6 +2818,8 @@ class zynthian_engine_plugin_hostd(zynthian_engine):
             config = {**(config or {"plugin": self.plugin_uri}), "compare": self.compare_doc}
         if self.rta_word != "post":
             config = {**(config or {"plugin": self.plugin_uri}), "rta": self.rta_word}
+        if self.run_isolated:  # the person's override of a refusal persists with the chain
+            config = {**(config or {"plugin": self.plugin_uri}), "isolated": True}
         if self.rta_draw_word != panel_data.RTA_DRAWS[0]:
             config = {**(config or {"plugin": self.plugin_uri}), "rta_draw": self.rta_draw_word}
         if self.place_request:  # an explicit choice persists; auto is decided again at load
@@ -2850,6 +2856,7 @@ class zynthian_engine_plugin_hostd(zynthian_engine):
             self.rta_draw_word = xconfig["rta_draw"]
         if xconfig.get("place") in PLACEMENT.get("modes", ()):
             self.place_request = xconfig["place"]
+        self.run_isolated = xconfig.get("isolated") is True
         if "state" not in xconfig:
             return
         if self.instance is None:

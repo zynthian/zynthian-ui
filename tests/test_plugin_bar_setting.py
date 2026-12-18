@@ -194,7 +194,7 @@ class plugin_bar_reaches_the_daemon_after_a_restart(engine_tests.plugin_hostd_ca
             fake = self.serve()
             tiers.set_plugin_bar("load-all", self.fpath)
             self.restart()
-            self.add(self.chain(), "PH/Amp")  # accepted: the daemon now holds the user's choice
+            self.add(self.chain(), "PH/Amp", xconfig={"plugin": "urn:test:amp", "isolated": True})  # accepted: the daemon now holds the user's choice
             tiers.set_plugin_bar("qualified-only", self.fpath)
             self.restart()
             self.assertEqual(tiers.plugin_bar(), "qualified-only")

@@ -16,8 +16,9 @@
 #
 # The bar is the user's setting, ZYNTHIAN_PLUGIN_BAR, one of plugin-db's three words; it filters the view and never
 # changes an answer: qualified-only offers the qualified plugins only; warn-on-crashes, the default, every plugin
-# that is not refused and whose files are there; load-all every plugin, the refused ones too. A refused plugin that
-# is added under a bar that offers it is the user's choice: plugin-hostd is told, and runs it alone. A row whose
+# that is not refused and whose files are there; load-all every plugin, the refused ones too. A refused plugin
+# is added only by the person's Run isolated on its row (L12): plugin-hostd is told, and runs it alone; the bar alone
+# never accepts it. A row whose
 # plugin is not loaded as things stand (refused, absent) carries the style BELOW (the screen paints it in the
 # warning colour) and comes after the others. An entry the catalogue or a refused add marked NOT_WORKING (it does
 # not load at all) is listed last, greyed, with its word; the detail panel says why.

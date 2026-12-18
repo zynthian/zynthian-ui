@@ -1123,6 +1123,7 @@ class zynthian_gui:
 
         if "engine" in self.modify_chain_status:
             engine = self.modify_chain_status["engine"]
+            eng_config = self.modify_chain_status.get("engine_config")  # the person's choice on the row (Run isolated)
             # We always need an engine for creating or modifying a chain!
             if "chain_id" in self.modify_chain_status:
                 chain_id = self.modify_chain_status["chain_id"]
@@ -1133,7 +1134,7 @@ class zynthian_gui:
                     old_processor = self.modify_chain_status["processor"]
                     if chain and old_processor:
                         self.state_manager.start_busy("modify_chain", "Replacing processor")
-                        processor = self.chain_manager.add_processor(chain_id, engine, chain.get_slot(old_processor))
+                        processor = self.chain_manager.add_processor(chain_id, engine, chain.get_slot(old_processor), eng_config=eng_config)
                         if not processor and self.chain_manager.add_refusal:
                             self.show_info(self.chain_manager.add_refusal, 4000)
                         if processor:
@@ -1151,7 +1152,7 @@ class zynthian_gui:
                         slot = self.modify_chain_status["slot"]
                     else:
                         slot = None
-                    processor = self.chain_manager.add_processor(chain_id, engine, slot)
+                    processor = self.chain_manager.add_processor(chain_id, engine, slot, eng_config=eng_config)
                     if processor:
                         zynautoconnect.autoconnect()
                         self.chain_control(chain_id, processor, force_bank_preset=True, reset=False)
@@ -1194,7 +1195,7 @@ class zynthian_gui:
                         self.show_info("Failed to create chain", 1500)
                         return
                     chain = self.chain_manager.get_chain(chain_id)
-                    processor = self.chain_manager.add_processor(chain_id, self.modify_chain_status["engine"])
+                    processor = self.chain_manager.add_processor(chain_id, self.modify_chain_status["engine"], eng_config=eng_config)
                     if processor is None and self.chain_manager.add_refusal:
                         # The engine refused it: the chain made for it goes too, and the refusal is shown
                         refusal = self.chain_manager.add_refusal
