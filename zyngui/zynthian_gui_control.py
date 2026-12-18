@@ -321,13 +321,13 @@ class zynthian_gui_control(zynthian_gui_selector):
     def show_widget(self, processor):
         self.purge_widgets()
 
-        if self.screen_type:
-            module_path = f"/zynthian/zynthian-ui/zyngui/zynthian_widget_{self.screen_type}.py"
-        else:
-            # Widget files can be added, removed or updated while running
-            processor.engine.refresh_custom_gui()
-            module_path = processor.engine.custom_gui_fpath
-            if not module_path:
+        # Widget files can be added, removed or updated while running
+        processor.engine.refresh_custom_gui()
+        module_path = processor.engine.custom_gui_fpath
+        if not module_path:
+            if self.screen_type:
+                module_path = f"/zynthian/zynthian-ui/zyngui/zynthian_widget_{self.screen_type}.py"
+            else:
                 self.zyngui.after_idle(self.hide_widgets)
                 return
 
