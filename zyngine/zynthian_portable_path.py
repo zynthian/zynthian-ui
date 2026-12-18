@@ -146,6 +146,18 @@ def type_roots():
     return found
 
 
+# The environment variable a host of plugins reads the data roots from: omx-clap-host's LV2 adapter, whose workers
+# plugin-hostd starts with the daemon's environment (omx-clap, lv2-as-clap-adapter spec §6.5).
+PATH_ROOTS_ENV = "OMX_CLAP_PATH_ROOTS"
+
+
+def path_roots_env():
+    """The roots as a host of plugins is told them: one ``<type>:<Root>=<folder>`` a line, from the same table as the
+    tokens this module writes, so a plugin's own state names a file by the token a snapshot uses (an LV2 sampler's
+    sample under plugin-hostd). Read now: a host started after the roots moved is told where they are."""
+    return "\n".join(f"{t}:{name}={folder.rstrip(os.sep)}" for t, name, folder in type_roots())
+
+
 def is_token(value):
     return isinstance(value, str) and TOKEN_RE.match(value) is not None
 
