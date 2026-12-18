@@ -53,6 +53,7 @@ class zynthian_signal_manager:
     S_TRANSPORT = 13
     S_PROCESSOR = 14
     S_WSLEDS = 15
+    S_PLUGIN_HOSTD = 16
 
     #-------------------------------------------------------------------------
     # Signal sub-id (owned by each corresponding class)
@@ -126,7 +127,10 @@ class zynthian_signal_manager:
     # RGB LEDs
     SS_WSLEDS_UPDATE = 0
 
-    last_signal = 15
+    # plugin-hostd: where it runs the chains' plugins changed (a worker died or came back, an instance was quarantined)
+    SS_PLUGIN_HOSTD_PLACEMENT = 0
+
+    last_signal = 16
     last_subsignal = 10
 
     def __init__(self):

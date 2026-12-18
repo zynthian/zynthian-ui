@@ -57,7 +57,7 @@ class fake_plugin_hostd:
 
     def __init__(self, port, journal=None, descriptors=None, mod_host=False, planner=False, grouping=False,
                  group_max=8, verdicts=None, estimator=False, hello=False, bulk=False, stale_tags=False,
-                 hello_reply="resp -902", panels=None, placement=True):
+                 hello_reply="resp -902", panels=None, placement=True, feedback=False):
         self.port = port
         self.journal = journal
         self.descriptors = descriptors or {}
@@ -80,6 +80,12 @@ class fake_plugin_hostd:
         self.estimator = estimator  # answer estimate (plugin-hostd 0.14); else -902 like the daemons before it
         self.verdicts = verdicts or {}  # uri => pin verdict word; none is "in-process"
         self.plans = {}  # chain => (segments, {instance: reason}) as the last plan answered it
+        self.packs = {}  # k => the instances of the auto chains packed into worker pack:<k> (plugin-hostd#484)
+        self.requests = {}  # instance => the mode its add or place asked, what rack_get reads back
+        self.quarantined = set()  # instances the daemon put in a worker of their own after a crash, see quarantine
+        self.feedback = None  # the feedback port's connection once a client took it (feedback=True opens the port)
+        self.feedback_listener = None
+        self.feedback_connections = 0
         self.hello = hello  # answer hello, protocol 0.3; else an old daemon, which answers hello_reply
         self.hello_reply = hello_reply  # what an old daemon says to hello: not found, as mod-host does, or the refusal
         self.bulk = bulk  # answer param_get_many and param_set_many; else -902 like a daemon that does not serve them
@@ -94,8 +100,45 @@ class fake_plugin_hostd:
         self.listener.listen(4)
         self.conn = None
         self.running = True
+        if feedback:
+            self.feedback_listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            self.feedback_listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            self.feedback_listener.bind(("127.0.0.1", port + 1))
+            self.feedback_listener.listen(2)
 
     # ---------------------------------------------------------------------------
+
+    def serve_feedback(self):
+        while self.running:
+            try:
+                conn, _ = self.feedback_listener.accept()
+            except OSError:
+                return
+            self.feedback = conn
+            self.feedback_connections += 1
+
+    def emit(self, line):
+        """One line on the feedback port, NUL-terminated, as the daemon writes its events; False with no client on it."""
+        if self.feedback is None:
+            return False
+        self.feedback.sendall(line.encode() + b"\0")
+        return True
+
+    def quarantine(self, instance, worker=None):
+        """The daemon quarantined an instance after a crash: it runs in a worker of its own while its plan says what it
+        said, and the four events that follow a crash go out in the daemon's order."""
+        n = int(instance)
+        self.quarantined.add(n)
+        worker = worker or f"w{n}"
+        self.emit(f"worker_died {worker} 4242 signal:11 {n}")
+        self.emit(f"instance_quarantined {n} {worker}")
+        self.emit(f"worker_respawned {worker} 4243 1 20")
+        self.emit(f"instance_restored {n} {worker}")
+
+    def running_segments(self, chain):
+        """The segments of a chain's plan as they run: a quarantined member left its segment."""
+        segments, _ = self.plans[chain]
+        return [[m for m in s if m not in self.quarantined] for s in segments]
 
     def serve(self):
         while self.running:
@@ -126,12 +169,14 @@ class fake_plugin_hostd:
 
     def start(self):
         threading.Thread(target=self.serve, daemon=True).start()
+        if self.feedback_listener:
+            threading.Thread(target=self.serve_feedback, daemon=True).start()
         return self
 
     def stop(self):
         """Die: close the port and the connection, as a killed daemon would."""
         self.running = False
-        for s in (self.listener, self.conn):
+        for s in (self.listener, self.conn, self.feedback_listener, self.feedback):
             if s:
                 try:
                     s.shutdown(socket.SHUT_RDWR)
@@ -233,14 +278,17 @@ class fake_plugin_hostd:
 
     def verb_worker_list(self):
         held = {m for members in self.chains.values() for m in members}
-        held |= {m for segments, _ in self.applied_plans().values() for s in segments if len(s) > 1 for m in s}
+        held |= {m for c in self.applied_plans() for s in self.running_segments(c) if len(s) > 1 for m in s}
+        held |= {m for members in self.packs.values() for m in members}
         records = [f"w{i}:{os.getpid()}:{self.row([i])}:up:1:qualified:own:{i}" for i in sorted(self.instances)
                    if i not in held and i not in self.bypassed]
         records += [f"{self.chain_worker(c)}:{os.getpid()}:{self.row(m)}:up:1:qualified:chain:{c}:{','.join(map(str, m))}"
                     for c, m in sorted(self.chains.items()) if m]
         records += [f"w{300 + 10 * c + k}:{os.getpid()}:{self.row(s)}:up:1:qualified:chain:{c}.{k}:{','.join(map(str, s))}"
-                    for c, (segments, _) in sorted(self.applied_plans().items())
-                    for k, s in enumerate(segments) if len(s) > 1]
+                    for c in sorted(self.applied_plans())
+                    for k, s in enumerate(self.running_segments(c)) if len(s) > 1]
+        records += [f"w{400 + k}:{os.getpid()}:{self.row(m)}:up:1:qualified:pack:{k}:{','.join(map(str, m))}"
+                    for k, m in sorted(self.packs.items()) if m]
         return f"resp {len(records)}" + "".join(f" {r}" for r in records)
 
     def applied_plans(self):
@@ -316,7 +364,11 @@ class fake_plugin_hostd:
         return "resp 0 " + ";".join(",".join(map(str, s)) for s in segments) + " " + \
             ";".join(",".join("-" for _ in s) for s in segments)
 
-    def verb_plan_get(self, chain):
+    def verb_plan_get(self, chain=None):
+        if chain is None:  # the host-wide plan (plugin-hostd-protocol lane/planner-pack): <chain>:<planned>:<running>
+            segs = lambda ss: ";".join(",".join(map(str, s)) for s in ss if s) or "-"  # noqa: E731
+            records = [f"{c}:{segs(self.plans[c][0])}:{segs(self.running_segments(c))}" for c in sorted(self.plans)]
+            return f"resp {len(records)}" + "".join(f" {r}" for r in records)
         plan = self.plans.get(int(chain))
         if plan is None:
             return "resp -532"
@@ -324,6 +376,15 @@ class fake_plugin_hostd:
         listed = ",".join(f"{m}:{r}" for m, r in sorted(reasons.items())) or "-"
         return "resp 0 " + ";".join(",".join(map(str, s)) for s in segments) + " " + listed + " " + \
             ";".join(",".join("-" for _ in s) for s in segments)
+
+    def verb_rack_get(self, rack):
+        """<placement> <instance>/<request>/<placed>,...: the rack's default, then each member's request (- for none)
+        and the placement it runs in now."""
+        rack = int(rack)
+        members = list(self.chains.get(rack, ())) or [m for s in self.plans.get(rack, ([], {}))[0] for m in s]
+        if not members:
+            return "resp -522"
+        return "resp 0 auto " + ",".join(f"{m}/{self.requests.get(m, '-')}/{self.placed.get(m, '-')}" for m in members)
 
     def verb_plan_clear(self, chain):
         return "resp 0" if self.plans.pop(int(chain), None) is not None else "resp -532"
@@ -392,6 +453,7 @@ class fake_plugin_hostd:
             self.bypassed.add(n)
         if placed:
             self.placed[n] = placed[0]
+            self.requests[n] = mode
             return f"resp {n} {placed[0]} {placed[1]}"
         return f"resp {n}"
 
@@ -431,6 +493,7 @@ class fake_plugin_hostd:
             return placed[1]
         outcome = "unchanged" if self.placed.get(n) == placed[0] else "restart"
         self.placed[n] = placed[0]
+        self.requests[n] = mode
         return f"resp 0 {placed[0]} {placed[1]} {outcome}"
 
     def verb_remove(self, instance):

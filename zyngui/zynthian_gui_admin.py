@@ -25,6 +25,7 @@ import os
 import re
 import signal
 import logging
+import importlib
 from time import sleep
 from threading import Thread
 from curses import A_HORIZONTAL
@@ -39,6 +40,8 @@ from zyngui import zynthian_gui_config
 from zyngine import zynthian_plugin_tiers
 from zyngui.zynthian_gui_selector_info import zynthian_gui_selector_info
 from zyngui.zynthian_gui_update_progress import update_running
+# The module: zyngine's package exports the engine class under the same name
+plugin_hostd = importlib.import_module("zyngine.zynthian_engine_plugin_hostd")
 
 # -------------------------------------------------------------------------------
 # Zynthian Admin GUI Class
@@ -220,6 +223,12 @@ class zynthian_gui_admin(zynthian_gui_selector_info):
                                ["Quantity of launchers shown in mixer", "settings.png"]))
         self.list_data.append((self.mixer_toggle, 0, f"Mixer Toggle Control ({zynthian_gui_config.mixer_toggle})",
                                ["The toggle control to show at top of each mixer channel", "settings.png"]))
+        if plugin_hostd.daemon.placement.available:  # hidden without a plugin-hostd that answered worker_list
+            mark = "\u2612" if zynthian_gui_config.mixer_workers else "\u2610"
+            self.list_data.append((self.toggle_workers, 0, f"{mark} Workers",
+                                   ["A band under the mixer strips of chains that run in the same plugin-hostd worker, "
+                                    "one colour per worker; hatched where the plan is not what runs. Long-press the band "
+                                    "for the chain's placement.", "settings.png"]))
         if zynthian_gui_config.preset_preload:
             self.list_data.append((self.toggle_preset_preload, 0, "\u2612 Preset Preload",
                                    ["Pre-load presets while browsing the list", "settings.png"]))
@@ -531,6 +540,13 @@ class zynthian_gui_admin(zynthian_gui_selector_info):
         self.zyngui.show_screen('option')
         self.zyngui.state_manager.end_busy("hotplug")
         zynautoconnect.resume()
+
+    def toggle_workers(self):
+        value = 0 if zynthian_gui_config.mixer_workers else 1
+        zynconf.save_config({"ZYNTHIAN_UI_MIXER_WORKERS": str(value)})
+        zynthian_gui_config.mixer_workers = value
+        self.zyngui.screens["mixer"].refresh_workers()
+        self.update_list()
 
     def toggle_dpm(self):
         zynthian_gui_config.enable_dpm = not zynthian_gui_config.enable_dpm

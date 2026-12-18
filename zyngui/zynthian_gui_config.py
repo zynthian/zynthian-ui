@@ -715,6 +715,12 @@ power_save_secs = 60 * get_env_int('ZYNTHIAN_UI_POWER_SAVE_MINUTES', 60)
 audio_power_threshold = get_env_int('ZYNTHIAN_UI_AUDIO_POWER_THRESHOLD', -40)
 preset_preload = get_env_int('ZYNTHIAN_UI_PRESET_PRELOAD', 1)
 mixer_toggle = os.environ.get('ZYNTHIAN_UI_MIXER_TOGGLE', "record")
+# The mixer's Workers band (docs/chain-placement-view.md): on unless a person turned it off, and that persists
+mixer_workers = get_env_int('ZYNTHIAN_UI_MIXER_WORKERS', 1)
+# One hue per shared worker, cycled: a look token (ZYNTHIAN_UI_COLOR_WORKER_BANDS, comma separated colours, zynthian-sys
+# config/ui-looks); unset, the stock look's own
+STOCK_WORKER_BANDS = ("#e6194b", "#3cb44b", "#4363d8", "#f58231", "#911eb4", "#46f0f0", "#f032e6", "#bcf60c")
+worker_band_hues = tuple(c.strip() for c in os.environ.get('ZYNTHIAN_UI_COLOR_WORKER_BANDS', "").split(",") if c.strip()) or STOCK_WORKER_BANDS
 main_menu_columns = get_env_int('ZYNTHIAN_UI_MAIN_MENU_COLUMNS', 0)
 
 # Mixer digital peak meter (DPM) and fader configuration. Values are dB and seconds.

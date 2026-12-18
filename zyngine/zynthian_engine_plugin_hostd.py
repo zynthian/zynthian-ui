@@ -34,6 +34,7 @@ from zyngine import zynthian_plugin_hostd_protocol
 from zyngine import zynthian_plugin_hostd_grouping
 from zyngine import zynthian_plugin_hostd_estimate
 from zyngine import zynthian_plugin_qualification
+from zyngine import zynthian_plugin_hostd_placement as placement
 from zyngine import zynthian_plugin_tiers
 try:
     from plugin_db import vocabulary as plugin_db_words
@@ -108,6 +109,10 @@ try:
     from plugin_hostd_protocol import PlacementMode
 except ImportError:  # a client before plugin-hostd-protocol 0.22.2
     PlacementMode = None
+try:
+    from plugin_hostd_protocol import PlacementReason
+except ImportError:  # no reason words in the client: nothing is known to need isolation
+    PlacementReason = None
 if not PlacementMode or PLACEMENT_REFUSED is None:
     PLACEMENT = {}
 PLACEMENT_CARD = {
@@ -256,6 +261,8 @@ class plugin_hostd_feedback:
         self.sock = None
         self.values = {}
         self.generation = 0  # one more for each connection: a monitor ends with the connection that set it
+        self.on_event = None  # called (event, fields) for each event that says the placement changed, on the reader's thread
+        self.on_closed = None  # called when the daemon closed the connection on us
 
     def connect(self):
         self.close()
@@ -267,6 +274,11 @@ class plugin_hostd_feedback:
         self.generation += 1
         threading.Thread(target=self.read, args=(self.sock,), daemon=True, name="plugin-hostd feedback").start()
 
+    @property
+    def live(self):
+        """Whether the daemon's feedback port is taken: events will arrive, so nothing needs to be polled."""
+        return self.sock is not None
+
     def close(self):
         if self.sock:
             try:
@@ -276,6 +288,15 @@ class plugin_hostd_feedback:
         self.sock = None
 
     def read(self, sock):
+        try:
+            self.read_lines(sock)
+        finally:
+            if self.sock is sock:  # the daemon went, this connection was not replaced
+                self.sock = None
+                if self.on_closed:
+                    self.on_closed()
+
+    def read_lines(self, sock):
         buf = b""
         sock.settimeout(None)
         while True:
@@ -288,9 +309,14 @@ class plugin_hostd_feedback:
             buf += chunk
             *lines, buf = buf.split(b"\0")
             for line in lines:
-                out = panel_data.output_set(line.decode(errors="replace"), protocol.verb.output_set)
+                text = line.decode(errors="replace")
+                out = panel_data.output_set(text, protocol.verb.output_set)
                 if out:
                     self.values[out[:2]] = out[2]
+                elif self.on_event:
+                    event = placement.parse_event(text)
+                    if event:
+                        self.on_event(*event)
 
 
 class plugin_hostd_client:
@@ -419,6 +445,10 @@ class plugin_hostd_daemon:
         self.pending = {}  # zynthian chain id => chain whose runs wait for the end of a busy section, see sync_chain
         self.synced = {}  # zynthian chain id => chain whose runs were declared, read back by the watch
         self.watch = None  # the thread that reads the grouped workers back, see watch_workers
+        self.placement = placement.placement_map()  # where the workers run what, read on demand, stale after an event
+        self.moved = threading.Event()  # a feedback event said the placement changed: follow_daemon runs, see watch_workers
+        self.client.feedback.on_event = lambda event, fields: placement_event(event, fields)
+        self.client.feedback.on_closed = self.moved.set  # the watch falls back to its poll
         self.places = None  # whether this daemon has place (speaks_place); None until asked on this connection
 
     def identify(self):
@@ -491,6 +521,7 @@ class plugin_hostd_daemon:
         self.grouping = None
         self.bulk_verbs = None
         self.places = None
+        self.placement.reset()
         for instance in sorted(self.engines):
             for line in self.engines[instance].replay_lines(self.bulk_ok()):
                 try:
@@ -651,9 +682,14 @@ daemon = plugin_hostd_daemon()
 
 
 def worker_record(record):
-    """One record of worker_list, <worker>:<pid>:<row>:<state>:<core>:<pool>:<place>:<instance>,... with a place of
-    own or chain:<number>: (worker, row, state, place, number, members). The fields before the place have grown with
-    the daemon's versions, so the place is read from the end."""
+    """One record of worker_list, <worker>:<pid>:<row>:<state>:<core>:<pool>:<place>:<instance>,... : (worker, row,
+    state, place, key, members), the fields where plugin-hostd-protocol 0.5.8 declares them. The place is the word the
+    daemon wrote (own, chain, pack, pool, or one this code does not know yet), its key (chain:<n>, pack:<k>) the number
+    after it. A record of an older daemon, with fewer fields before the place, is read from the end: own or
+    chain:<number>."""
+    w = placement.parse_worker(record)
+    if w:
+        return (w.name, w.row, w.state, w.place, w.key, w.members)
     fields = record.split(":")
     if len(fields) < 5:
         return None
@@ -986,12 +1022,171 @@ def ensure_watch():
 
 
 def watch_workers():
-    """Read the grouped workers back while there are any (follow_daemon), every WATCH_S."""
+    """Follow the daemon while there are grouped workers (follow_daemon). With the daemon's feedback port taken the
+    feedback events say when a worker died, came back or was quarantined, so nothing is asked in between: the thread
+    waits for one. Without a feedback port (a daemon an older UI started) it reads the workers back every WATCH_S."""
     watched = daemon
     while watched is daemon and watched.runs:
-        time.sleep(WATCH_S)
-        if watched is daemon:
+        if watched.client.feedback.live:
+            watched.moved.wait()
+        else:
+            watched.moved.wait(WATCH_S)
+        watched.moved.clear()
+        if watched is daemon and watched.runs:
             follow_daemon()
+
+
+def placement_event(event, fields):
+    """A feedback event that says the placement changed, on the feedback reader's thread: the map is stale, the watch
+    follows the daemon, and what shows the placement is told. Nothing is asked of the daemon here."""
+    logging.debug("plugin-hostd %s %s", event, " ".join(fields))
+    daemon.placement.invalidate()
+    daemon.moved.set()
+    zynsigman.send_queued(zynsigman.S_PLUGIN_HOSTD, zynsigman.SS_PLUGIN_HOSTD_PLACEMENT, event=event, fields=fields)
+
+
+def placement_ask(verb, *args):
+    """The words after resp <n> of a reply to the placement reader, or None when the daemon refuses it or is not there.
+    A verb the installed client has no form for (plan_get with no chain, before its table has it) is written bare."""
+    try:
+        try:
+            line = command(verb, *args)
+        except ValueError:  # ProtocolError: the client's table has no such form yet (plan_get with no chain)
+            if args:
+                raise
+            line = verb
+        return daemon.call(line)[1].split()
+    except (OSError, ValueError, *FAILURES):
+        return None
+
+
+def read_placement(force=False):
+    """The placement map, read from the daemon when it is stale (an event, or never read) or `force`."""
+    if force or daemon.placement.stale:
+        daemon.placement.read(placement_ask)
+    return daemon.placement
+
+
+def placement_shown():
+    """Whether the placement is offered: a plugin-hostd with `place` is there. Hidden, never an error, otherwise (mod-host,
+    no daemon, a daemon before place)."""
+    return bool(placing() and read_placement().shown())
+
+
+def placement_members(chain):
+    """[(instance, processor)] of the chain's plugin-hostd members in signal order."""
+    return [(p.engine.instance, p) for slot in chain.synth_slots + chain.audio_slots for p in slot
+            if isinstance(p.engine, zynthian_engine_plugin_hostd) and p.engine.instance is not None]
+
+
+def instance_chain(instance):
+    """The zynthian chain of an instance this UI owns, None for one it does not."""
+    engine = daemon.engines.get(instance)
+    return next((p.chain_id for p in (engine.processors if engine else ()) if p.chain_id is not None), None)
+
+
+def chain_placement(chain):
+    """([groups], {instance: display name}) of the workers that run the chain's plugin-hostd members, read from the
+    daemon when an event made the last reading stale. Nothing ([], {}) when there is no member, or no plugin-hostd with
+    place: the feature is hidden, never an error."""
+    members = placement_members(chain)
+    if not members or not placement_shown():
+        return [], {}
+    run_of = {i: number for number, run in daemon.runs.get(chain.chain_id, {}).items() for i in run}
+    groups = placement.chain_groups(daemon.placement, [i for i, _ in members], instance_chain, run_of)
+    return groups, {i: p.get_name() for i, p in members}
+
+
+def mixer_overlay(chains):
+    """{chain id: overlay} for the chains of the mixer that the Workers band marks (a shared worker, or a plan that is not
+    what runs). {} with no plugin-hostd member among the chains, or no plugin-hostd with place: nothing is asked then."""
+    members = {c.chain_id: [i for i, _ in placement_members(c)] for c in chains}
+    members = {k: v for k, v in members.items() if v}
+    if not members or not placement_shown():
+        return {}
+    runs_of = {cid: {i: number for number, run in daemon.runs.get(cid, {}).items() for i in run} for cid in members}
+    return placement.band_plan(daemon.placement, members, instance_chain, runs_of)
+
+
+def chain_process(chain):
+    """How the chain's plugin-hostd members stand on running in a process of their own: (state, members) with the state
+    `chain` (every member that may share a worker requests chain), `auto` (none requests anything) or `mixed` (placed one
+    by one in processor options), derived from the members' requests and replies, never stored. None when the action is
+    not offered: no member, no place, or no member the qualification lets share."""
+    members = [p.engine for _, p in placement_members(chain)]
+    sharing = [e for e in members if e.may_share()]
+    if not sharing or not placement_shown():
+        return None
+    asked = {e.place_request for e in sharing}
+    state = "chain" if asked == {PlacementMode.CHAIN} else "auto" if asked == {None} else "mixed"
+    return state, members
+
+
+def set_chain_process(chain, own):
+    """Put the chain in a process of its own (place <i> chain to every plugin-hostd member in signal order), or give it
+    back to the planner (place <i> auto). A member whose qualification forbids chain stays alone and is not a failure of
+    the action; any other refusal is told by name. The sentence the screen shows."""
+    state = chain_process(chain)
+    if state is None:
+        return "Nothing to place: no plugin-hostd worker for this chain"
+    mode = PlacementMode.CHAIN if own else PlacementMode.AUTO
+    alone, failed = [], []
+    for _, p in placement_members(chain):
+        engine = p.engine
+        if own and engine.runs_apart() and engine.placement != "own":
+            # alone or in the pool by the person's choice: it is in no rack, which chain needs; auto puts it back in the plan
+            engine.place(PlacementMode.AUTO)
+        failure = engine.place(mode)
+        if failure and own and not engine.may_share():
+            alone.append(p.get_name())
+        elif failure:
+            failed.append(f"{p.get_name()}: {failure}")
+    text = "Chain in its own process" if own else "Back to plugin-hostd's decision"
+    if alone:
+        text += "; " + ", ".join(alone) + (" stays" if len(alone) == 1 else " stay") + " alone (needs isolation)"
+    if failed:
+        text += "\n" + "\n".join(failed)
+    return text
+
+
+def workers_row(chain, chars=None):
+    """(the row as chain options shows it, the whole text for its tooltip) or None: `Workers 2: gate+amp+cab · delay`."""
+    groups, names = chain_placement(chain)
+    if not groups:
+        return None
+
+    def name(i):
+        return names.get(i, str(i))
+    return placement.workers_row(groups, name, chars), placement.workers_row(groups, name)
+
+
+def worker_reasons(chain, g, names, dropped=()):
+    """What a long-press on a worker row says: for each member of the chain in it the daemon's sentence for its plan
+    reason (plan_get <run>) and what its rack asked against what runs (rack_get <run>), then the placement the last add
+    or place answered; what the row had no room for."""
+    runs = {i: number for number, run in daemon.runs.get(chain.chain_id, {}).items() for i in run}
+    details = {}
+    lines = []
+    for i in g.members:
+        number = runs.get(i)
+        if number is not None and number not in details:
+            details[number] = placement.chain_detail(placement_ask, protocol.client.read_plan_get, number)
+        detail = details.get(number, {"reasons": {}, "rack": None})
+        reason = detail["reasons"].get(i) or daemon.reasons.get(i)
+        lines.append(f"{names.get(i, i)}: " + (zynthian_plugin_hostd_grouping.text(reason, protocol.name) if reason
+                                                else "no reason to be alone"))
+        rack = dict((m[0], m[1:]) for m in (detail["rack"] or ("", []))[1])
+        if i in rack and rack[i][0]:
+            lines.append(f"  asked {rack[i][0]}, runs {rack[i][1] or '-'}")
+        engine = daemon.engines.get(i)
+        said = engine.placement_text() if engine else None
+        if said:
+            lines.append("  " + said.replace("\n", "\n  "))
+    if g.others:
+        lines.append(f"Shared with chains {placement.chain_ids(g.others)}")
+    if dropped:
+        lines.append("Not shown for want of room: " + ", ".join(dropped))
+    return "\n".join(lines)
 
 
 def follow_daemon():
@@ -1526,6 +1721,8 @@ class zynthian_engine_plugin_hostd(zynthian_engine):
         self.placement = None  # own when the plugin is below our bar and runs in a worker of its own
         self.place_request = None  # the person's placement mode, rides the snapshot; None is auto
         self.placed = None  # (placement, [reasons]) as the last add or place answered them, see take_placement
+        self.keeps_alone = False  # the daemon refused a mode the qualification forbids: it keeps this plugin alone
+        self.restored = False  # a snapshot's extended config reached this engine: a person's choices are in it, none is inherited
         self.place_refusal = None  # what the last refused placement said, shown on the card until a placement is taken
         self.notes = None  # whether the plugin takes notes, see takes_notes
         self.widths = False  # its main input and output channels, see main_widths; False until asked
@@ -1592,6 +1789,7 @@ class zynthian_engine_plugin_hostd(zynthian_engine):
     def add_processor(self, processor):
         if self.instance is None:
             self.placement = self.below_bar_placement()
+            self.inherit_chain_request(processor)
             self.instance = daemon.add(self, self.plugin_uri, self.add_words())
             self.jackname = self.client_name()
             self.zctrls = self.build_controllers()
@@ -1692,6 +1890,29 @@ class zynthian_engine_plugin_hostd(zynthian_engine):
         return self.placement == "own" or self.place_request in (
             (PlacementMode.OWN, PlacementMode.POOL) if placing() else ())
 
+    def may_share(self):
+        """Whether the qualification lets this plugin share a worker: false once the daemon's last placement reply named
+        needs-isolation, or it refused a mode for it: it keeps the plugin alone, and a chain request of it is
+        answered so. Nothing says so before one of those, and the plugin is taken to share."""
+        return not self.keeps_alone and (not PlacementReason or not any(
+            r.split(PLACEMENT.get("reason_value_separator", ":"))[0] == PlacementReason.NEEDS_ISOLATION
+            for r in (self.placed[1] if self.placed else ())))
+
+    def inherit_chain_request(self, processor):
+        """A plugin added to a chain whose other plugin-hostd members, the ones that may share a worker, all request chain
+        asks for chain too: the chain stays in its own process (docs/chain-placement-view.md, Q2). Derived from the members
+        at the add, no flag of the chain is kept; the request is sent once the plan made the rack (apply_chain_request), as
+        any person's chain is, because the daemon refuses chain for an instance in no rack. A snapshot's own requests are
+        never overridden: a member the person left auto stays auto."""
+        chain = getattr(processor, "chain", None)
+        if self.place_request is not None or self.restored or chain is None:
+            return
+        others = [p.engine for p in (q for slot in chain.synth_slots + chain.audio_slots for q in slot)
+                  if isinstance(p.engine, zynthian_engine_plugin_hostd) and p.engine is not self and p.engine.instance is not None
+                  and p.engine.may_share()]
+        if others and placing() and all(e.place_request == PlacementMode.CHAIN for e in others):
+            self.place_request = PlacementMode.CHAIN
+
     def take_placement(self, words):
         """The placement and reasons an add or a place reply names after its number: [placement, reasons, ...];
         nothing to take from a reply that names none (an older plugin-hostd, an alias)."""
@@ -1737,11 +1958,13 @@ class zynthian_engine_plugin_hostd(zynthian_engine):
             reply = daemon.call(command("place", self.instance, mode), SLOW_TIMEOUT)[1]
         except plugin_hostd_error as e:
             self.place_refusal = refusal_text(e)
+            self.keeps_alone = e.code == PLACEMENT_REFUSED
             return self.place_refusal
         except (OSError, plugin_hostd_down, plugin_hostd_timeout) as e:
             return f"plugin-hostd did not answer the move: {e}"
         self.place_request = None if mode == PlacementMode.AUTO else mode
         self.place_refusal = None
+        self.keeps_alone = False
         self.take_placement(reply.split())
         for processor in self.processors:
             if processor.chain is not None:
@@ -1758,6 +1981,7 @@ class zynthian_engine_plugin_hostd(zynthian_engine):
                 self.place_refusal = None
             except plugin_hostd_error as e:
                 self.place_refusal = refusal_text(e)
+                self.keeps_alone = e.code == PLACEMENT_REFUSED
                 logging.warning("plugin-hostd place %s chain => %s", self.instance, self.place_refusal)
 
     def grouping_reason(self):
@@ -2606,6 +2830,7 @@ class zynthian_engine_plugin_hostd(zynthian_engine):
         if not xconfig or xconfig.get("plugin") != self.plugin_uri:
             return
         self.compare_doc = xconfig.get("compare")
+        self.restored = True
         if xconfig.get("rta") in panel_data.RTA_CHOICES:
             self.rta_word = xconfig["rta"]
         if xconfig.get("rta_draw") in panel_data.RTA_DRAWS:

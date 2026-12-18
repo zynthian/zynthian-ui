@@ -26,6 +26,7 @@
 import copy
 import tkinter
 import logging
+import importlib
 #import traceback
 
 from threading import Timer
@@ -43,6 +44,9 @@ from zyngui import zynthian_gui_config
 from zyngui.zynthian_gui_base import zynthian_gui_base
 from zyngui.zynthian_gui_dpm import zynthian_gui_dpm, db_to_norm, run_script, DPM_RANGE_DB, dpm_small_range_db, DPM_ZERO_DB, DPM_HIGH_DB, DPM_OVER_DB, DPM_OVER_HOLD_S
 from zyngine.zynthian_signal_manager import zynsigman
+from zyngui import zynthian_gui_mixer_workers
+# The module: zyngine's package exports the engine class under the same name
+plugin_hostd = importlib.import_module("zyngine.zynthian_engine_plugin_hostd")
 
 logging.getLogger('PIL').setLevel(logging.WARNING)
 
@@ -714,6 +718,12 @@ class zynthian_gui_mixer_strip():
         self.record_indicator = self.canvas.create_text(x + 2, self.legend_y + self.legend_height - 16, text="⚫", fill="#009000", anchor="sw", state=tkinter.HIDDEN)
         self.play_indicator = self.canvas.create_text(x + 2, self.legend_y + self.legend_height - 2, text="⏹", fill="#009000", anchor="sw", state=tkinter.HIDDEN)
 
+        # The Workers band: which plugin-hostd worker the chain runs in, when it shares one (hidden until drawn)
+        self.workers = zynthian_gui_mixer_workers.workers_band(
+            self.canvas, x, self.legend_y, self.legend_height, self.width,
+            zynthian_gui_mixer_workers.band_height(zynthian_gui_config.display_width), zynthian_gui_config.worker_band_hues,
+            f"workers_{id}")
+
         # Bind events to gui elements
         self.canvas.tag_bind(f"fader_{id}", "<ButtonPress-1>", self.on_fader_press)
         self.canvas.tag_bind(f"fader_{id}", "<ButtonRelease-1>", self.on_fader_release)
@@ -728,6 +738,7 @@ class zynthian_gui_mixer_strip():
         self.canvas.tag_bind(f"mute_{id}", "<ButtonRelease-1>", self.on_mute_release)
         self.canvas.tag_bind(f"toggle_{id}", "<ButtonRelease-1>", self.on_toggle_release)
         self.canvas.tag_bind(f"legend_strip_{id}", "<ButtonRelease-1>", self.on_strip_release)
+        self.canvas.tag_bind(f"workers_{id}", "<ButtonRelease-1>", self.on_band_release)
 
         self.draw_control()
 
@@ -791,6 +802,7 @@ class zynthian_gui_mixer_strip():
         self.canvas.move(self.clip_progress, dx, 0)
         self.canvas.move(self.record_indicator, dx, 0)
         self.canvas.move(self.play_indicator, dx, 0)
+        self.workers.move(dx)
 
         for pad in self.launchers:
             pad.move(dx, 0)
@@ -1207,6 +1219,27 @@ class zynthian_gui_mixer_strip():
             else:
                 self.zyngui.chain_control(self.chain.chain_id)
 
+    def draw_workers(self, overlay):
+        """ Show the Workers band of the chain (an overlay of zynthian_plugin_hostd_placement), or hide it for None """
+        self.workers.draw(overlay)
+
+    def on_band_release(self, event):
+        """ Function to handle Workers band release: a long press opens the chain's Placement screen, a short one is the
+        legend strip's own (no new gesture is taken from the strip)
+        Args:
+            event: Mouse event
+        """
+        if self.gui_mixer.press_event and not self.gui_mixer.dragging and \
+                self.workers.is_long(self.gui_mixer.press_event.time, event.time):
+            if self.zyngui.cb_touch_release(event):
+                return "break"
+            self.gui_mixer.press_event = None
+            self.chain_manager.set_active_chain_by_id(self.chain.chain_id)
+            self.zyngui.screens['chain_placement'].set_chain(self.chain)
+            self.zyngui.show_screen('chain_placement')
+            return "break"
+        return self.on_strip_release(event)
+
     def on_mute_release(self, event):
         """ Function to handle mute button release
         event: Mouse event
@@ -1575,6 +1608,8 @@ class zynthian_gui_mixer(zynthian_gui_base):
             zynsigman.register_queued(zynsigman.S_STEPSEQ, zynsigman.SS_SEQ_TIMESIG, self.set_bpb)
             zynsigman.register_queued(zynsigman.S_STEPSEQ, zynsigman.SS_SEQ_PLAY_STATE, self.launcher_play_state_cb)
             zynsigman.register_queued(zynsigman.S_STEPSEQ, zynsigman.SS_SEQ_STATE, self.cb_seq_state)
+            zynsigman.register_queued(zynsigman.S_PLUGIN_HOSTD, zynsigman.SS_PLUGIN_HOSTD_PLACEMENT, self.refresh_workers)
+        self.refresh_workers()
 
         # Setup pattern editor reference
         self.pated = self.zyngui.screens["pattern_editor"]
@@ -1604,7 +1639,20 @@ class zynthian_gui_mixer(zynthian_gui_base):
             zynsigman.unregister(zynsigman.S_STEPSEQ, zynsigman.SS_SEQ_TIMESIG, self.set_bpb)
             zynsigman.unregister(zynsigman.S_STEPSEQ, zynsigman.SS_SEQ_PLAY_STATE, self.launcher_play_state_cb)
             zynsigman.unregister(zynsigman.S_STEPSEQ, zynsigman.SS_SEQ_STATE, self.cb_seq_state)
+            zynsigman.unregister(zynsigman.S_PLUGIN_HOSTD, zynsigman.SS_PLUGIN_HOSTD_PLACEMENT, self.refresh_workers)
             super().hide()
+
+    def refresh_workers(self, event=None, fields=None):
+        """ Draw the Workers band of each strip: nothing is asked of plugin-hostd while the switch is off, or while the
+        mixer is hidden (an event arrives only to a shown mixer: build_view registers for it, hide lets it go) """
+        plan = {}
+        if zynthian_gui_config.mixer_workers:
+            try:
+                plan = plugin_hostd.mixer_overlay([strip.chain for strip in self.chain_strips])
+            except Exception as e:
+                logging.warning(f"Workers band: {e}")
+        for strip in self.chain_strips:
+            strip.draw_workers(plan.get(strip.chain.chain_id))
 
     def set_tempo(self, tempo=None):
         if tempo is None:

@@ -69,6 +69,7 @@ from zyngui.zynthian_gui_engine import zynthian_gui_engine
 from zyngui.zynthian_gui_add_chain import zynthian_gui_add_chain
 from zyngui.zynthian_gui_chain_control import zynthian_gui_chain_control
 from zyngui.zynthian_gui_chain_options import zynthian_gui_chain_options
+from zyngui.zynthian_gui_chain_placement import zynthian_gui_chain_placement
 from zyngui.zynthian_gui_chain_manager import zynthian_gui_chain_manager
 from zyngui.zynthian_gui_processor_options import zynthian_gui_processor_options
 
@@ -594,6 +595,7 @@ class zynthian_gui:
         self.screens['engine'] = zynthian_gui_engine()
         self.screens['chain_control'] = zynthian_gui_chain_control()
         self.screens['chain_options'] = zynthian_gui_chain_options()
+        self.screens['chain_placement'] = zynthian_gui_chain_placement()
         self.screens['chain_manager'] = zynthian_gui_chain_manager()
         self.screens['add_chain'] = zynthian_gui_add_chain()
         self.screens['processor_options'] = zynthian_gui_processor_options()
@@ -3241,7 +3243,7 @@ class zynthian_gui:
         workflows = {
             "menu": [["main_menu", "grid_sel"], []],
             "add_chain": [["add_chain"], ["engine", "midi_chan"]],
-            "chain_manager": [["chain_manager"], ["chain_options", "midi_chan", "midi_cc", "midi_key_range", "midi_config", "processor_options", "audio_in", "audio_out"]],
+            "chain_manager": [["chain_manager"], ["chain_options", "chain_placement", "midi_chan", "midi_cc", "midi_key_range", "midi_config", "processor_options", "audio_in", "audio_out"]],
             "admin": [["admin"], ["wifi", "bluetooth", "brightness_config", "touchscreen_calibration", "cv_config"]],
             "bank_preset": [["bank", "preset"], []],
             "chain_control": [["chain_control"], ["processor_options", "file_selector", "midi_cc_range", "midi_cc_single"]],
