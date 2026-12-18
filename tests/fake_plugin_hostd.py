@@ -57,8 +57,9 @@ class fake_plugin_hostd:
 
     def __init__(self, port, journal=None, descriptors=None, mod_host=False, planner=False, grouping=False,
                  group_max=8, verdicts=None, estimator=False, hello=False, bulk=False, stale_tags=False,
-                 hello_reply="resp -902"):
+                 hello_reply="resp -902", ump=False):
         self.port = port
+        self.ump = ump  # started with OMX_CLAP_UMP_INPUT=alsa: note_input names a sequencer port, not midi_in
         self.journal = journal
         self.descriptors = descriptors or {}
         self.mod_host = mod_host  # answer like mod-host: no plugin-hostd verbs
@@ -529,7 +530,9 @@ class fake_plugin_hostd:
         n = int(instance)
         if n not in self.instances:
             return "resp -3"
-        return "resp 0 midi_in" if self.instances[n] in self.NOTES else "resp 0 -"
+        if self.instances[n] not in self.NOTES:
+            return "resp 0 -"
+        return "resp 0 alsa-seq:130:%d" % (n % 1000) if self.ump else "resp 0 midi_in"
 
     def verb_chain(self, chain, *members):
         chain = int(chain)

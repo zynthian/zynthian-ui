@@ -29,6 +29,7 @@ import threading
 import subprocess
 
 import zynautoconnect
+from zynautoconnect.ump_input import seq_address
 from zyngine.zynthian_signal_manager import zynsigman
 from zyngine import zynthian_plugin_hostd_protocol
 from zyngine import zynthian_plugin_hostd_grouping
@@ -1282,7 +1283,7 @@ class zynthian_engine_plugin_hostd(zynthian_engine):
         self.plugin_uri = self.eng_info["URL"]
         self.instance = None
         self.placement = None  # own when the plugin is below our bar and runs in a worker of its own
-        self.notes = None  # whether the plugin takes notes, see takes_notes
+        self.note_answer = None  # what the daemon's note_input answers, see note_input
         self.widths = False  # its main input and output channels, see main_widths; False until asked
         self.preset_key = None
         self.pending_state = None
@@ -1415,15 +1416,26 @@ class zynthian_engine_plugin_hostd(zynthian_engine):
                 pass
         return self.widths
 
+    def note_input(self):
+        """What the daemon's note_input answers for the plugin, asked once: midi_in (a JACK MIDI port), - (no notes),
+        alsa-seq:<client>:<port> (a port of the ALSA sequencer, when the daemon reads MIDI 2.0: zynthian-sys's
+        ZYNTHIAN_PLUGIN_HOSTD_MIDI2). "" when the daemon does not answer."""
+        if self.note_answer is None and self.instance is not None:
+            try:
+                self.note_answer = daemon.call(command("note_input", self.instance))[1].strip()
+            except (OSError, *FAILURES):
+                self.note_answer = ""
+        return self.note_answer or ""
+
     def takes_notes(self):
         """Whether the plugin takes notes, as the daemon's note_input answers it (midi_in, or - for none), asked once.
         A daemon that does not answer it leaves every plugin free to join a run: the synth heads its run anyway."""
-        if self.notes is None and self.instance is not None:
-            try:
-                self.notes = daemon.call(command("note_input", self.instance))[1].strip() not in ("", "-")
-            except (OSError, *FAILURES):
-                self.notes = False
-        return bool(self.notes)
+        return self.note_input() not in ("", "-")
+
+    def note_input_seq(self):
+        """The ALSA sequencer address (client:port) of the plugin's note input, None when its notes arrive on a JACK port
+        or it takes none. The plugin then has no JACK midi_in: the autoconnect subscribes devices to this address."""
+        return seq_address(self.note_input())
 
     def grouping_reason(self):
         """The reason word the daemon's plan gave for this plugin, None when it has none."""

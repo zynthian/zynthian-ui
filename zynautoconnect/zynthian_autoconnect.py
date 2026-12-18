@@ -31,6 +31,7 @@ import pexpect
 import logging
 import alsaaudio
 import traceback
+import subprocess
 from time import sleep
 from threading import Thread
 
@@ -41,6 +42,7 @@ from zyngui import zynthian_gui_config
 from zyngine.zynthian_mainloop_lock import MainLoopLock
 from zynautoconnect.mod_ui_routes import drop_mod_ui_routes
 from zynautoconnect.hosted_nodes import hosted_instance, client_of_instance
+from zynautoconnect import ump_input
 
 # -------------------------------------------------------------------------------
 # Configure logging
@@ -791,6 +793,66 @@ def _update_hw_midi_ports(force):
     return update
 
 
+def reads_ump(processor):
+    """Whether the processor's plugin reads its notes from the ALSA sequencer (plugin-hostd with MIDI 2.0 on)."""
+    try:
+        return bool(processor.engine.note_input_seq())
+    except Exception:
+        return False
+
+
+ump_made = set()  # the (source, destination) sequencer pairs this module subscribed
+ump_unplaced = set()  # devices already reported as no sequencer port
+
+
+def run_aconnect(cmd):
+    """Run an ALSA sequencer command; (exit code, its output)."""
+    try:
+        done = subprocess.run(cmd, capture_output=True, text=True, timeout=5)
+        return done.returncode, done.stdout + done.stderr
+    except (OSError, subprocess.SubprocessError) as e:
+        return 1, str(e)
+
+
+def ump_autoconnect():
+    """Subscribe the devices each chain listens to to the sequencer port of its plugins that read MIDI 2.0, and take
+    back what is no longer wanted. Nothing runs, not even aconnect, while no plugin reads MIDI 2.0."""
+    global ump_made
+    wanted = set()
+    unplaced = []
+    targets = []
+    for chain in chain_manager.chains.values():
+        for proc in chain.get_processors(type="Synth", slot=0):
+            try:
+                dst = proc.engine.note_input_seq()
+            except Exception:
+                dst = None
+            if dst:
+                targets.append((chain, dst))
+    if not targets and not ump_made:
+        return
+    code, listing = run_aconnect(["aconnect", "-l"])
+    if code:
+        logger.warning(f"ZynAutoConnect: no ALSA sequencer listing, MIDI 2.0 devices not connected: {listing.strip()}")
+        return
+    ports = ump_input.parse_listing(listing)
+    for chain, dst in targets:
+        sources = [port.name for idev, port in enumerate(devices_in)
+                   if port and lib_zyncore.zmop_get_route_from(chain.zmop_index, idev)]
+        pairs, left = ump_input.plan(sources, dst, ports)
+        wanted |= pairs
+        unplaced += left
+    for name in unplaced:
+        if name not in ump_unplaced:
+            ump_unplaced.add(name)
+            logger.warning(f"ZynAutoConnect: '{name}' is no port of the ALSA sequencer (a bridge's port is): "
+                           "a plugin that reads MIDI 2.0 does not hear it")
+    failed = ump_input.apply(ump_input.diff(ump_made, wanted), run_aconnect)
+    for pair, out in failed:
+        logger.warning(f"ZynAutoConnect: aconnect {pair[0]} {pair[1]} failed: {out}")
+    ump_made = wanted - {pair for pair, _ in failed}
+
+
 def midi_autoconnect():
     """Connect all expected MIDI routes"""
 
@@ -1085,6 +1147,11 @@ def _midi_autoconnect():
     # if get_port_aliases(port)[0] in zynthian_gui_config.enabled_midi_fb_ports:
     # required_routes[port.name].add("ZynMidiRouter:ctrl_out")
 
+    # A plugin that reads MIDI 2.0 from the ALSA sequencer has no JACK route: a device is read on one path only
+    ump_input.drop_jack_routes(
+        required_routes, chain_manager.processors.values(), reads_ump,
+        lambda proc: [port.name for port in jclient.get_ports(proc.get_jackname(True), is_midi=True, is_input=True)])
+
     # Remove mod-ui routes; plugin-hostd's clients, told by their instance key, keep theirs
     key = hosted_key()
     drop_mod_ui_routes(required_routes, chain_manager.processors.values(),
@@ -1124,6 +1191,8 @@ def _midi_autoconnect():
                 zyn_routed_midi[dst].append(src)
             except:
                 pass
+
+    ump_autoconnect()
 
     # Connect clippy
     for port in jclient.get_ports("clippy", is_midi=True, is_input=True):

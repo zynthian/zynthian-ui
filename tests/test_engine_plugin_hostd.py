@@ -1177,6 +1177,31 @@ class test_plugin_ports_beyond_main(plugin_hostd_case):
         self.assertFalse(self.add(self.chain(), "PH/Big").engine.declares_mpe())
 
 
+class test_note_input_on_the_sequencer(plugin_hostd_case):
+    """A daemon started with OMX_CLAP_UMP_INPUT=alsa answers a sequencer port as the note input: the plugin takes notes
+    and has no JACK midi_in, the engine says where its notes are read."""
+
+    SYNTH = "PH/clap:/usr/lib/clap/test.clap#org.test.synth"
+
+    def test_the_sequencer_port_is_the_note_input(self):
+        self.serve(ump=True)
+        engine = self.add(self.chain(), self.SYNTH).engine
+        self.assertTrue(engine.takes_notes())
+        self.assertEqual(engine.note_input_seq(), "130:%d" % (engine.instance % 1000))
+
+    def test_the_jack_answer_is_no_sequencer_port(self):
+        self.serve()
+        engine = self.add(self.chain(), self.SYNTH).engine
+        self.assertTrue(engine.takes_notes())
+        self.assertIsNone(engine.note_input_seq())
+
+    def test_a_plugin_with_no_notes_has_none_either_way(self):
+        self.serve(ump=True)
+        engine = self.add(self.chain(), "PH/Amp").engine
+        self.assertFalse(engine.takes_notes())
+        self.assertIsNone(engine.note_input_seq())
+
+
 class test_plugin_window(plugin_hostd_case):
 
     def test_the_window_is_shown_and_hidden_by_instance(self):
