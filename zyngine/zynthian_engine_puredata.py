@@ -251,7 +251,7 @@ class zynthian_engine_puredata(zynthian_engine):
             sleep(2.0)
             amidi_ports = list(set(self.get_amidi_clients()) - set(amidi_ports))
             if len(amidi_ports) > 0:
-                self.jackname_midi = f"Pure Data \\[{amidi_ports[0]}\\]"
+                self.jackname_midi = zynautoconnect.get_alsa_seq_client_jackname("Pure Data", amidi_ports[0])
                 logging.debug(f"MIDI jackname => \"{self.jackname_midi}\"")
             else:
                 self.jackname_midi = f"Pure Data"
