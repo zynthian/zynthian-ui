@@ -65,7 +65,16 @@ class fake_client:
         return [port(*p) for p in self.physical if (is_output and p[1]) or (is_input and not p[1])]
 
 
-class hardware_midi_ports(unittest.TestCase):
+class no_pw_dump(unittest.TestCase):
+    """pw-dump not available: the Midi-Bridge ports' uids come from their JACK names"""
+
+    def setUp(self):
+        for p in (mock.patch.object(ac, "midi_bridge_ports", {}, create=True), mock.patch.object(ac, "get_midi_bridge_ports", return_value={}, create=True)):
+            p.start()
+            self.addCleanup(p.stop)
+
+
+class hardware_midi_ports(no_pw_dump):
 
     def update(self, physical, host_usb=False):
         with mock.patch.object(ac, "jclient", fake_client(physical)), \
@@ -101,7 +110,7 @@ class hardware_midi_ports(unittest.TestCase):
                          names["Midi-Bridge:Mbox 2 MIDI 1 (playback)"][0])
 
 
-class usb_gadget_uid(unittest.TestCase):
+class usb_gadget_uid(no_pw_dump):
     """The USB gadget's ports have one uid under both stacks, so its saved MIDI settings follow it across a switch"""
 
     def jack2_name(self, is_output):
