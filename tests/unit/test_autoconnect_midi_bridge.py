@@ -94,6 +94,14 @@ class hardware_midi_ports(no_pw_dump):
         self.assertEqual(src, ["Midi-Bridge:f_midi (capture)", "Midi-Bridge:Mbox 2 MIDI 1 (capture)"])
         self.assertEqual(dst, ["Midi-Bridge:f_midi (playback)", "Midi-Bridge:Mbox 2 MIDI 1 (playback)"])
 
+    def test_skipped_usb_gadget_keeps_its_names(self):
+        # jack2 gives the gadget's ports their uid at the first cycle and finds them by it: they are skipped, named
+        named = {}
+        with mock.patch.object(ac, "update_midi_port_aliases", lambda p: named.setdefault(p.name, True)):
+            self.update(PIPEWIRE)
+        self.assertEqual(sorted(named), ["Midi-Bridge:Mbox 2 MIDI 1 (capture)", "Midi-Bridge:Mbox 2 MIDI 1 (playback)",
+                                         "Midi-Bridge:f_midi (capture)", "Midi-Bridge:f_midi (playback)"])
+
     def test_jack2_unchanged(self):
         src, dst = self.update(JACK2)
         self.assertEqual(src, ["system:midi_capture_2"])

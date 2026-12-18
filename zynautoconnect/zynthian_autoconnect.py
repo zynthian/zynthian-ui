@@ -855,6 +855,10 @@ def _update_hw_midi_ports(force):
         if port.name.startswith(("a2j:Midi Through", "Midi-Bridge:Midi Through")):
             remove_hw_port(port)
         elif (port.name.startswith("Midi-Bridge:f_midi") or len(port.aliases) > 0 and port.aliases[0].startswith("USB:f_midi")) and not host_usb_connected:
+            if len(port.aliases) < 2:
+                # jack2 finds the gadget by the uid it gives it at the first cycle, so its ports always carry their
+                # names (webconf shows "USB HOST"): name them here too
+                update_midi_port_aliases(port)
             remove_hw_port(port)
         elif port not in hw_port_fingerprint or force:
             update_midi_port_aliases(port)
