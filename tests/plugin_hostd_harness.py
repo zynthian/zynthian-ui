@@ -44,9 +44,20 @@ def missing(*modules):
     return absent
 
 
+def engine_missing():
+    """What the engine needs and this machine lacks: a module of ENGINE that does not import, or a client the engine
+    does not start with (before the address codec: zynthian_plugin_hostd_protocol.MISSING)."""
+    absent = missing(*ENGINE)
+    if not absent:
+        from zyngine import zynthian_plugin_hostd_protocol
+        absent = [zynthian_plugin_hostd_protocol.MISSING] if zynthian_plugin_hostd_protocol.MISSING else []
+    return absent
+
+
 def need(*modules):
-    """Skip the calling test module unless every named module imports (the engine's when none is named)."""
-    absent = missing(*(modules or ENGINE))
+    """Skip the calling test module unless every named module imports, or, when none is named, unless the engine has all
+    it needs (engine_missing)."""
+    absent = missing(*modules) if modules else engine_missing()
     if absent:
         pytest.skip("not installed: " + "; ".join(absent), allow_module_level=True)
 

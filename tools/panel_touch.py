@@ -223,6 +223,7 @@ SCREEN = Touchscreen(int(os.environ.get("W", "480")), int(os.environ.get("H", "3
 import panel_screens  # noqa: E402  the harness: the UI's settings, Tk's display, the daemon's case
 from panel_screens import cfg  # noqa: E402
 from zyngine import zynthian_touch_layer as touch  # noqa: E402
+from zyngine import zynthian_plugin_hostd_protocol  # noqa: E402
 
 if ARM == "pointer":
     def _no_device(*a, **k):
@@ -267,7 +268,7 @@ class Touch(panel_screens.Screens):
     # ---- the screen
 
     def open(self, stem, page_title):
-        uri = f"clap:/usr/lib/clap/{stem}.clap#org.openmixer.{stem[4:]}"
+        uri = zynthian_plugin_hostd_protocol.clap_address(f"/usr/lib/clap/{stem}.clap", f"org.openmixer.{stem[4:]}")
         proc = self.add_real(uri, 1)
         engine = proc.engine
         deadline = time.monotonic() + 30

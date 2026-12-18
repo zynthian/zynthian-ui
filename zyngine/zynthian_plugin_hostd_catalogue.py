@@ -20,6 +20,7 @@ import logging
 import subprocess
 
 from zyngine import zynthian_contract_dir
+from zyngine import zynthian_plugin_hostd_protocol
 
 CONFIG_DIR = os.environ.get('ZYNTHIAN_CONFIG_DIR', "/zynthian/config")
 ENGINE_TYPES = ("MIDI Synth", "Audio Effect")
@@ -108,6 +109,22 @@ def plugin_engine():
     return engine
 
 
+def known_key(key, engines):
+    """The engine key a saved key names now. Before the address was the protocol codec's, the catalogue keyed a CLAP
+    plugin by its path as it is ("PH/clap:/usr/lib/clap/Surge XT.clap#<id>"); it is now the codec's address, its path
+    percent-encoded ("PH/clap:/usr/lib/clap/Surge%20XT.clap#<id>"). A snapshot saved before still loads: a key the
+    catalogue does not hold is read through the protocol's clap_address_of (either spelling to the address), and that
+    key is used when the catalogue holds it. The snapshot file is never rewritten here. PRE: key a str, engines a mapping of engine keys.
+    POST: key itself when engines holds it, it is no PH CLAP key or plugin-hostd's client is absent, else the address
+    key when engines holds that, else key itself."""  # noqa: D205, D209
+    if not isinstance(key, str):
+        raise TypeError("an engine key is a str, not %r" % (key,))
+    if key in engines or not key.startswith("PH/") or zynthian_plugin_hostd_protocol.MISSING:
+        return key  # without plugin-hostd's client no address is read: the key as it was saved
+    address = zynthian_plugin_hostd_protocol.clap_address_of(key[3:])
+    return "PH/" + address if address is not None and "PH/" + address in engines else key
+
+
 def jalv_twin(key):
     """The jalv entry an LV2 PH entry was made from, None for a CLAP one."""
     return None if key.startswith("PH/clap:") or not key.startswith("PH/") else "JV/" + key[3:]
@@ -186,14 +203,15 @@ def add_catalogue(engines, clap=None, binary="plugin-hostd"):
                           "ENABLED": bool(info.get("ENABLED"))})
             added["PH/" + key[3:]] = entry
     first_dir = {}  # CLAP id => the directory it was first found in, in search order
-    for plugin in (scan_clap() if clap is None else clap):
+    # a CLAP plugin's address is the protocol's codec's: without the client no CLAP plugin is listed
+    for plugin in ([] if zynthian_plugin_hostd_protocol.MISSING else scan_clap() if clap is None else clap):
         if first_dir.setdefault(plugin["id"], os.path.dirname(plugin["path"])) != os.path.dirname(plugin["path"]):
             continue  # the same plugin in a later directory is the same entry
         etype = next((t for f, t in CLAP_TYPES if f in plugin["features"]), None)
         if not etype:
             continue
         # The pin URI names the file and the id: DPF-built files share one id
-        url = f"clap:{plugin['path']}#{plugin['id']}"
+        url = zynthian_plugin_hostd_protocol.clap_address(plugin['path'], plugin['id'])
         key = "PH/" + url
         clap_plugins[key] = plugin
         added[key] = {"ID": "phc" + url, "NAME": plugin["name"], "TITLE": f"{plugin['name']} (PH)",

@@ -1982,7 +1982,7 @@ class test_catalogue(plugin_hostd_case):
 
     SURGE_SCAN = clap_scan(("/usr/lib/clap/Surge XT.clap", clap_mverb("org.surge-synth-team.surge-xt", "Surge XT")),
                            ("/usr/lib/clap/mverb.clap", clap_mverb()))
-    SURGE_CLAP = "PH/clap:/usr/lib/clap/Surge XT.clap#org.surge-synth-team.surge-xt"
+    SURGE_CLAP = "PH/" + plugin_hostd_protocol.clap_address("/usr/lib/clap/Surge XT.clap", "org.surge-synth-team.surge-xt")
 
     def test_titles_keep_the_engine_mark_and_leave_the_format_out(self):
         added = cat.add_catalogue({"JV/Obxd": lv2_info("Obxd", "urn:obxd"), "JV/surge": lv2_info("Surge XT", "urn:surge")},

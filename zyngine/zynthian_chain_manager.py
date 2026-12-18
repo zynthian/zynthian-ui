@@ -34,7 +34,7 @@ from zyngine import zynthian_lv2
 from zyngine.zynthian_chain import *
 from zyngine.zynthian_engine_jalv import *
 from zyngine.zynthian_engine_pianoteq import *
-from zyngine.zynthian_plugin_hostd_catalogue import add_catalogue as plugin_hostd_catalogue, refusal_text
+from zyngine.zynthian_plugin_hostd_catalogue import add_catalogue as plugin_hostd_catalogue, known_key, refusal_text
 from zyngine.zynthian_signal_manager import zynsigman
 from zyngine.zynthian_processor import zynthian_processor
 from zyngine.zynthian_controller import zynthian_controller
@@ -1153,6 +1153,8 @@ class zynthian_chain_manager:
         """
 
         self.add_refusal = None
+        # a snapshot saved before the catalogue keyed a CLAP plugin by its encoded address names the old key
+        eng_code = known_key(eng_code, self.engine_info)
         if chain_id is not None and chain_id not in self.chains:
             logging.error(f"Chain '{chain_id}' doesn't exist!")
             return None
@@ -1605,6 +1607,7 @@ class zynthian_chain_manager:
         Returns : engine object
         """
 
+        eng_code = known_key(eng_code, self.engine_info)
         if eng_code not in self.engine_info:
             logging.error(f"Engine '{eng_code}' not found!")
             return None

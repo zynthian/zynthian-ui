@@ -272,7 +272,7 @@ class fake_plugin_hostd:
     def row(self, members):
         """The worker row that runs these members: omx-clap-host's clap row for CLAP ones, its lv2-clap row
         when LV2 ones are among them, mod-host's lv2 row for LV2 ones alone."""
-        clap = [self.instances[m].startswith("clap:") for m in members]
+        clap = [grammar.clap_address_parts(self.instances[m]) is not None for m in members]
         return "clap" if all(clap) else "lv2-clap" if any(clap) else "lv2"
 
     def chain_worker(self, chain):

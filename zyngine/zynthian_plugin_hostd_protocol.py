@@ -25,17 +25,22 @@ SHARE_PATH = os.environ.get("ZYNTHIAN_OMX_CONTRACT_SHARE", "/usr/share/omx-contr
 if SHARE_PATH not in sys.path:
     sys.path.append(SHARE_PATH)
 
-# Without omx-contract's reader or plugin-hostd's client the module still imports: MISSING says which is absent,
-# every reply_codes() fails with it (so the plugin-hostd engine does not start, and says why), and the words of a line
-# raise ProtocolError. The rest of Zynthian does not need them.
+# Without omx-contract's reader or plugin-hostd's client (or with a client before its address codec) the module still
+# imports: MISSING says which is absent, every reply_codes() fails with it (so the plugin-hostd engine does not start,
+# and says why), the words of a line and a plugin's address raise ProtocolError, and no word reads as a CLAP address.
+# The rest of Zynthian does not need them.
 try:
     from omx_contract_catalog import load_catalog, sentence_of  # noqa: E402
     from plugin_hostd_protocol import Protocol, ProtocolError  # noqa: E402
     from plugin_hostd_protocol import words, quote, encode_path, decode_path, uri_word, pin_key  # noqa: F401
+    # a plugin's address clap:<path>#<id> and key urn:clap:<id>: the protocol's codec, never a prefix spelled here
+    from plugin_hostd_protocol import clap_address, clap_address_of, clap_address_parts, clap_key, clap_key_id, CLAP_PREFIX  # noqa: F401
+    # the grouping reasons a plan gives, as constants the client writes from plugin-hostd's domain
+    # plugin-hostd/grouping: a reason is compared with one of these, never with a word typed here
     from plugin_hostd_protocol import GroupingReason  # noqa: F401
     MISSING = None
 except ImportError as e:
-    MISSING = f"the Python module {e.name} is not installed ({e})"
+    MISSING = f"the Python module {e.name} is not installed, or is too old ({e})"
     Protocol = load_catalog = sentence_of = None
 
     class ProtocolError(Exception):
@@ -45,6 +50,13 @@ except ImportError as e:
         raise ProtocolError(MISSING)
 
     words = quote = encode_path = decode_path = uri_word = pin_key = _absent
+    clap_address = clap_address_of = clap_key = clap_key_id = _absent
+
+    def clap_address_parts(address):
+        """Without the codec no word reads as a CLAP address."""
+        return None
+
+    CLAP_PREFIX = None  # unknown without the codec: a caller asks MISSING first
 
     class _absent_names:
         """The names a client declares, without the client: asking one says which module is missing."""

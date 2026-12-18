@@ -95,7 +95,7 @@ def run_copy(mutations=()):
                               cwd=tmp, capture_output=True, text=True, env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"))
 
 
-MISSING = harness.missing(*harness.ENGINE)
+MISSING = harness.engine_missing()
 
 
 @unittest.skipIf(MISSING, "not installed: " + "; ".join(MISSING))

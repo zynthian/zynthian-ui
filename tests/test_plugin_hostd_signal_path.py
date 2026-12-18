@@ -378,6 +378,14 @@ class strip_engine:
         return mock.MagicMock()
 
 
+class saved_engine(strip_engine):
+    """A plugin's engine as the chain manager starts one, (eng_code, state_manager): what a snapshot's key loads."""
+
+    def __init__(self, eng_code=None, state_manager=None):
+        super().__init__(state_manager)
+        self.nickname = eng_code
+
+
 class test_chain_manager(signal_path_case):
     """The real manager's graph work over the engine: a snapshot load, a mixbus, its sends and pinning."""
 
@@ -406,6 +414,36 @@ class test_chain_manager(signal_path_case):
         self.sm.is_busy.return_value = False
         self.cm.add_chain(0, audio_thru=True, midi_chan=None)
         self.cm.add_processor(0, "MR", 0, 1000000)
+
+    # A snapshot saved before the catalogue keyed a CLAP plugin by the protocol codec's address names the plugin by its
+    # path as it is: it still loads, the same plugin, and the snapshot is not rewritten (the key is read, never written)
+    SURGE_PATH = "/usr/lib/clap/Surge XT 100%.clap"
+    SURGE_ID = "org.surge-synth-team.surge-xt"
+
+    def surge_keys(self):
+        old = "PH/" + "cl" "ap:" + self.SURGE_PATH + "#" + self.SURGE_ID  # the raw spelling saved before, from parts
+        new = "PH/" + ph.zynthian_plugin_hostd_protocol.clap_address(self.SURGE_PATH, self.SURGE_ID)
+        self.cm.engine_info[new] = {"NAME": "Surge XT", "TITLE": "Surge XT", "TYPE": "Audio Effect", "CAT": "Other",
+                                    "ENGINE": saved_engine, "URL": new[3:]}
+        return old, new
+
+    def test_a_snapshot_saved_with_the_raw_clap_key_loads_the_same_plugin(self):
+        old, new = self.surge_keys()
+        self.assertNotEqual(old, new)
+        state = {"chain": None, "eng_code": old}
+        chain_id = self.cm.add_chain(None, audio_thru=True)
+        proc = self.cm.add_processor(chain_id, state["eng_code"])
+        self.assertIsNotNone(proc, "the old key found no engine: %s" % old)
+        self.assertEqual(proc.eng_code, new)
+        self.assertEqual(state["eng_code"], old, "the saved state is not rewritten on load")
+        self.assertNotIn(old, self.cm.engine_info, "no second entry for the old key")
+
+    def test_without_the_old_key_read_the_snapshot_loads_nothing(self):
+        """sabotage arm: with the old-key reading off, the same snapshot's plugin is not found"""
+        old, _ = self.surge_keys()
+        chain_id = self.cm.add_chain(None, audio_thru=True)
+        with mock.patch.object(self.manager, "known_key", lambda key, engines: key):
+            self.assertIsNone(self.cm.add_processor(chain_id, old))
 
     def busy_like_a_state_manager(self):
         """start_busy and end_busy as the state manager has them: the last end sends SS_BUSY with state False."""

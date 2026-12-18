@@ -60,7 +60,13 @@ class stub_case(unittest.TestCase):
 
 
 class the_answer(stub_case):
-    """An answer is plugin-db's, asked through its command with plugin-qualify's facts of here and jackd's settings."""
+    """An answer is plugin-db's, asked through its command with plugin-qualify's facts of here and jackd's settings.
+    A plugin's address is plugin-hostd-protocol's codec's: without it (or with a client before it) nothing is asked."""
+
+    def setUp(self):
+        super().setUp()
+        if qual.zynthian_plugin_hostd_protocol.MISSING:
+            self.skipTest(qual.zynthian_plugin_hostd_protocol.MISSING)
 
     def test_an_lv2_plugin_is_asked_by_its_uri_with_the_facts_of_here(self):
         q = self.qualification({"lv2:urn:q:fast": "qualified"})

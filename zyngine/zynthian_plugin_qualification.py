@@ -42,6 +42,11 @@ except ImportError as e:
     plugin_db = COMMAND = None
     MISSING = f"the Python module {e.name} is not installed (python3-plugin-db)"
 
+from zyngine import zynthian_plugin_hostd_protocol
+
+# plugin-db's format word of a CLAP plugin, the first half of its address <format>:<id>
+FORMAT_CLAP = "clap"
+
 HERE_COMMAND = "plugin-qualify"
 
 
@@ -51,11 +56,13 @@ class HereError(Exception):
 
 def address(url):
     """plugin-db's address of one of our plugin URLs; None for a URL that is no plugin's."""
-    if not url:
+    if not url or zynthian_plugin_hostd_protocol.MISSING:  # without the protocol's codec no address can be read
         return None
-    if url.startswith("clap:"):
-        ident = url.rsplit("#", 1)[-1] if "#" in url else url[5:]
-        return f"clap:{ident}" if ident else None
+    parts = zynthian_plugin_hostd_protocol.clap_address_parts(url)
+    if parts is not None:  # the protocol's codec reads a CLAP address; plugin-db names the plugin <format>:<id>
+        return "%s:%s" % (FORMAT_CLAP, parts[1]) if parts[1] else None
+    if url.startswith(zynthian_plugin_hostd_protocol.CLAP_PREFIX):  # a clap: word the codec refuses (an empty path or
+        return None  # id, a bad escape) names no plugin, and is never read as an LV2 URI
     return f"lv2:{url}"
 
 

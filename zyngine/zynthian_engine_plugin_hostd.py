@@ -1695,7 +1695,7 @@ def probe_descriptor(uri, why):
             log_once(("descriptor", uri), "plugin-hostd has no descriptor for %s (%s) and plugin-hostd-probe "
                      "is not installed", uri, why)
             return None
-        target = uri if uri.startswith("clap:") else f"lv2:{uri}"
+        target = uri if zynthian_plugin_hostd_protocol.clap_address_parts(uri) is not None else f"lv2:{uri}"
         out_dir = os.path.join(tempfile.gettempdir(), "plugin-hostd-probe")
         os.makedirs(out_dir, exist_ok=True)
         path = os.path.join(out_dir, re.sub(r"[^A-Za-z0-9._-]+", "_", uri) + ".json")
@@ -2656,7 +2656,7 @@ class zynthian_engine_plugin_hostd(zynthian_engine):
     USER = ("user", None, "User", None)
 
     def is_lv2(self):
-        return not self.plugin_uri.startswith("clap:")
+        return zynthian_plugin_hostd_protocol.clap_address_parts(self.plugin_uri) is None
 
     def lv2_preset_info(self):
         """Zynthian's presets cache of the LV2 plugin, made again first when the plugin rewrote its presets (a plugin

@@ -21,6 +21,7 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 from test_engine_plugin_hostd import plugin_hostd_case, ph, clap_plugin, clap_scan  # noqa: E402
 from zyngine import zynthian_plugin_hostd_catalogue as cat  # noqa: E402
+from zyngine import zynthian_plugin_hostd_protocol  # noqa: E402
 
 PORT = int(os.environ.get("PHD_PORT", "17556"))
 URI = os.environ.get("PHD_URI", "http://lsp-plug.in/plugins/lv2/para_equalizer_x8_mono")
@@ -38,8 +39,9 @@ class OnThePi(plugin_hostd_case):
         ph.daemon = ph.plugin_hostd_daemon(PORT)
         ph.daemon.start_script = os.path.join(self.tmp, "not-installed")
         self.code = "PH/Real"
-        if URI.startswith("clap:"):  # clap:<file>#<id>, as the catalogue's scan names it
-            path, _, ident = URI[5:].partition("#")
+        parts = zynthian_plugin_hostd_protocol.clap_address_parts(URI)
+        if parts is not None:  # clap:<file>#<id>, as the catalogue's scan names it, read by the protocol's codec
+            path, ident = parts
             scan = clap_scan((path, clap_plugin(ident, ident, ("instrument", "synthesizer", "stereo"), vendor="Test")))
             cat.add_catalogue(self.info, clap=cat.scanned_plugins(scan), binary="/usr/bin/plugin-hostd")
             self.code = "PH/" + URI
