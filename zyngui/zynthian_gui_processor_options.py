@@ -93,6 +93,14 @@ class zynthian_gui_processor_options(zynthian_gui_selector_info):
                                ["Remove CC bindings from all parameters in this processor.", "delete_presets.png"]))
         self.list_data.append((self.midi_restore, None, "Restore MIDI-learn Defaults",
                                ["Clear all CC bindings in this processor and re-apply its engine's default bindings.", "delete_presets.png"]))
+
+        # Allow engine custom GUI (widget)
+        if self.processor.engine.custom_gui_fpath:
+            if self.processor.engine.get_custom_gui_allow():
+                self.list_data.append((self.toggle_custom_gui_allow, None, "\u2612 Custom GUI widget",  ["Load a custom GUI widget for this processor.", "widget.png"]))
+            else:
+                self.list_data.append((self.toggle_custom_gui_allow, None, "\u2610 Custom GUI widget",  ["Load a custom GUI widget for this processor.", "widget.png"]))
+
         #self.list_data.append((self.control_view, None, "Control View"))
         # Processor info
         self.list_data.append((self.show_details, None, "Info", ["Show information about this processor.", "info.png"]))
@@ -216,6 +224,11 @@ class zynthian_gui_processor_options(zynthian_gui_selector_info):
 
     def control_view(self):
         self.zyngui.chain_control(hmode=self.zyngui.SCREEN_HMODE_REPLACE)
+
+
+    def toggle_custom_gui_allow(self):
+        self.processor.engine.toggle_custom_gui_allow()
+        self.update_list()
 
     # FX-Chain management
 

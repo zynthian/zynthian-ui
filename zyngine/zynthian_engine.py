@@ -169,6 +169,7 @@ class zynthian_engine(zynthian_basic_engine):
         # state_manager is None for API instances, e.g. the alsa_mixer instance used by webconf
         self.chain_manager = state_manager.chain_manager if state_manager else None
 
+        self.custom_gui_allow = True
         self.custom_gui_fpath = None
         self.custom_gui_help_fpath = None  # Help page (HTML) for the custom GUI, if any
 
@@ -212,6 +213,21 @@ class zynthian_engine(zynthian_basic_engine):
         else:
             self.command_env['DISPLAY'] = ':1'
             return True
+
+    # ---------------------------------------------------------------------------
+    # Custom GUI widgets
+    # ---------------------------------------------------------------------------
+
+    def get_custom_gui_allow(self):
+        return self.custom_gui_allow
+
+    def set_custom_gui_allow(self, v):
+        self.custom_gui_allow = v
+        # TODO Save this as a global engine preference?
+
+    def toggle_custom_gui_allow(self):
+        self.custom_gui_allow = not self.custom_gui_allow
+        # TODO Save this as a global engine preference?
 
     # ---------------------------------------------------------------------------
     # Refresh Management
