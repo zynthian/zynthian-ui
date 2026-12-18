@@ -221,6 +221,12 @@ class zynthian_gui_admin(zynthian_gui_selector_info):
         else:
             self.list_data.append((self.toggle_preset_preload, 0, "\u2610 Preset Preload",
                                    ["Do not pre-load preset for while browsing the list", "settings.png"]))
+        if zynthian_gui_config.knob_bar == "on":
+            self.list_data.append((self.toggle_knob_bar, 0, "\u2612 Knob Bar",
+                                   ["Touch knobs: show a horizontal value bar while dragging sideways.", "settings.png"]))
+        else:
+            self.list_data.append((self.toggle_knob_bar, 0, "\u2610 Knob Bar",
+                                   ["Touch knobs: no value bar while dragging sideways.", "settings.png"]))
         #if not zynthian_gui_config.wiring_layout.startswith("V5"):
         match zynthian_gui_config.touch_navigation:
             case "v5_keypad_left":
@@ -555,6 +561,12 @@ class zynthian_gui_admin(zynthian_gui_selector_info):
 
         # Save config
         zynconf.save_config({"ZYNTHIAN_UI_PRESET_PRELOAD": str(int(zynthian_gui_config.preset_preload))})
+        self.update_list()
+
+    def toggle_knob_bar(self):
+        zynthian_gui_config.knob_bar = "off" if zynthian_gui_config.knob_bar == "on" else "on"
+        logging.info(f"Knob Bar {zynthian_gui_config.knob_bar.upper()}")
+        zynconf.save_config({"ZYNTHIAN_UI_KNOB_BAR": zynthian_gui_config.knob_bar})
         self.update_list()
 
     def bluetooth(self):
