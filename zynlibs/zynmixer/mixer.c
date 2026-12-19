@@ -592,7 +592,7 @@ int onJackSamplerate(jack_nframes_t nSamplerate, void* arg) {
 }
 
 // The mixer's own buffers already hold the largest period (MAX_PERIOD_FRAMES), so nothing is reallocated here:
-// with PipeWire this callback runs in another thread while the process callback uses them.
+// the callback can run in another thread than the process callback (PipeWire with jack.locked-process off).
 int onJackBuffersize(jack_nframes_t nBuffersize, void* arg) {
     if (nBuffersize == 0)
         return 0;
