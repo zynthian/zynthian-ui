@@ -4,9 +4,10 @@ mixer.c is compiled with ``period_harness.c`` (a stand-in for libjack, see its h
 an out-of-bounds write in the process callback fails the run instead of corrupting memory silently. Both
 builds are checked: the channel mixer and the mixbus (``-DMIXBUS``).
 
-The case that crashed on a device: ``jack_get_buffer_size()`` said 256 when the library started, then the
-server ran 1024-frame periods and delivered the buffer-size callback afterwards (PipeWire's JACK library
-does this when the quantum changes; its default quantum is 1024).
+The case that crashed on a device ("Adventures in pipewire" on the Zynthian forum, a 1024-frame quantum):
+PipeWire's JACK library (0.3.x) can answer ``jack_get_buffer_size()`` with ``(jack_nframes_t)-1`` before the
+client is active, when no latency is configured, and then runs the first period at the real quantum without a
+buffer-size callback. The mixer sized its buffers from that answer.
 """
 
 import os
@@ -53,7 +54,10 @@ def harness(tmp_path_factory):
 
 
 def run(binary, reported, frames, notify="late", solo=0):
-    env = {"PATH": "/usr/bin:/bin", "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=0",
+    # max_allocation_size_mb: a device's memory, so that an allocation sized from a nonsense period fails as it
+    # does there (returns NULL) instead of reserving gigabytes of address space
+    env = {"PATH": "/usr/bin:/bin",
+           "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=0:max_allocation_size_mb=1024:allocator_may_return_null=1",
            "HARNESS_REPORTED": str(reported), "HARNESS_FRAMES": str(frames), "HARNESS_NOTIFY": notify,
            "HARNESS_SOLO": str(solo)}
     return subprocess.run([str(binary)], env=env, capture_output=True, text=True, timeout=60)
@@ -71,6 +75,14 @@ def outputs(result):
 def test_period_announced_before_it_runs(harness, variant, frames):
     """The ordering of jackd2: the library is told the size, then runs periods of that size."""
     assert outputs(run(harness[variant], 256, frames, notify="before")) == pytest.approx(EXPECTED[variant])
+
+
+@pytest.mark.parametrize("variant", ["chan", "mixbus"])
+@pytest.mark.parametrize("reported", [0xFFFFFFFF, 0])
+@pytest.mark.parametrize("frames", [64, 1024, 2048])
+def test_unusable_reported_size_then_real_period_without_callback(harness, variant, reported, frames):
+    """jack_get_buffer_size() said -1 (or 0) at start; the server then runs real periods and never calls back."""
+    assert outputs(run(harness[variant], reported, frames, notify="never")) == pytest.approx(EXPECTED[variant])
 
 
 @pytest.mark.parametrize("variant", ["chan", "mixbus"])

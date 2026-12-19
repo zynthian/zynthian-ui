@@ -141,13 +141,12 @@ float g_fDpmCycleDecay        = 1.0f; // DPM decay factor applied each jack cycl
 jack_nframes_t g_samplerate                     = 48000; // Jack samplerate used to calculate damping factor
 jack_nframes_t g_buffersize                     = 1024;  // Jack buffer size used to calculate damping factor
 
-// The mixer's own sample buffers hold this many frames, whatever the current period: the largest period jackd2
-// (BUFFER_SIZE_MAX) and PipeWire (its maximum quantum) run. They are allocated once, in init(), because the
-// period can change while the process callback runs: PipeWire's JACK library runs periods of the new size before
-// it delivers the buffer-size callback, from another thread, so buffers sized to the last reported period are
-// overrun, and buffers reallocated in that callback are freed under the process callback's feet.
+// The mixer's own sample buffers hold this many frames, whatever the period: the largest period jackd2
+// (BUFFER_SIZE_MAX) and PipeWire (its maximum quantum) run. They are allocated once, in init(), and never sized from
+// the buffer size the server reports: before the client is active that value can be unusable (PipeWire's JACK
+// library returns (jack_nframes_t)-1 when no latency is configured, then runs the first period at the real quantum
+// without a buffer-size callback), and reallocating in the buffer-size callback can race the process callback.
 #define MAX_PERIOD_FRAMES 8192
-jack_nframes_t g_bufferFrames = 0; // Capacity (frames) of the mixer's own sample buffers
 
 static void updateDpmTiming(void) {
     if (g_samplerate == 0 || g_buffersize == 0)
@@ -220,10 +219,15 @@ static void silenceOutputs(jack_nframes_t frames) {
 static int onJackProcess(jack_nframes_t frames, void* args) {
     if (!g_running)
         return 0;
-    if (frames > g_bufferFrames) {
+    if (frames > MAX_PERIOD_FRAMES) {
         // No JACK server runs such a period (see MAX_PERIOD_FRAMES); onJackBuffersize() logs it.
         silenceOutputs(frames);
         return 0;
+    }
+    if (frames != g_buffersize) {
+        // The period changed without a buffer-size callback (see MAX_PERIOD_FRAMES): the meter timing follows it
+        g_buffersize = frames;
+        updateDpmTiming();
     }
     jack_default_audio_sample_t *pPflInA, *pPflInB, *pPflOutA, *pPflOutB, *pSoloA, *pSoloB, *pInA, *pInB, *pChanOutA, *pChanOutB;
     unsigned int frame;
@@ -595,9 +599,9 @@ int onJackBuffersize(jack_nframes_t nBuffersize, void* arg) {
 
     g_buffersize     = nBuffersize;
     updateDpmTiming();
-    if (nBuffersize > g_bufferFrames)
+    if (nBuffersize > MAX_PERIOD_FRAMES)
         fprintf(stderr, "libzynmixer: JACK period of %u frames exceeds the mixer's maximum of %u: output is silent\n",
-            nBuffersize, g_bufferFrames);
+            nBuffersize, MAX_PERIOD_FRAMES);
 #ifndef MIXBUS
     for (uint8_t chan = 0; chan < MAX_CHANNELS; ++chan) {
         if (g_fxSends[chan]) {
@@ -642,9 +646,8 @@ int init() {
 #endif
     ports_ok |= !(g_soloPortA = jack_port_register(g_jackClient, "solo_a", JACK_DEFAULT_AUDIO_TYPE, solo_port_flags, 0));
     ports_ok |= !(g_soloPortB = jack_port_register(g_jackClient, "solo_b", JACK_DEFAULT_AUDIO_TYPE, solo_port_flags, 0));
-    g_bufferFrames = g_buffersize > MAX_PERIOD_FRAMES ? g_buffersize : MAX_PERIOD_FRAMES;
-    g_soloBufferA = calloc(g_bufferFrames, sizeof(jack_default_audio_sample_t));
-    g_soloBufferB = calloc(g_bufferFrames, sizeof(jack_default_audio_sample_t));
+    g_soloBufferA = calloc(MAX_PERIOD_FRAMES, sizeof(jack_default_audio_sample_t));
+    g_soloBufferB = calloc(MAX_PERIOD_FRAMES, sizeof(jack_default_audio_sample_t));
 
     ports_ok |= !(g_pflOutPortA = jack_port_register(g_jackClient, "pfl_out_a", JACK_DEFAULT_AUDIO_TYPE, JackPortIsOutput, 0));
     ports_ok |= !(g_pflOutPortB = jack_port_register(g_jackClient, "pfl_out_b", JACK_DEFAULT_AUDIO_TYPE, JackPortIsOutput, 0));
@@ -691,8 +694,8 @@ int init() {
     id = addStrip(); // Aux mixbus
     setLevel(id, FADER_UNITY); // Default unity gain for aux bus
     setNormalise(id, 1);
-    g_mainNormaliseBufferA = calloc(g_bufferFrames, sizeof(jack_default_audio_sample_t));
-    g_mainNormaliseBufferB = calloc(g_bufferFrames, sizeof(jack_default_audio_sample_t));
+    g_mainNormaliseBufferA = calloc(MAX_PERIOD_FRAMES, sizeof(jack_default_audio_sample_t));
+    g_mainNormaliseBufferB = calloc(MAX_PERIOD_FRAMES, sizeof(jack_default_audio_sample_t));
 #endif
 
 #ifdef DEBUG

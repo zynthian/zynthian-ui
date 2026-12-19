@@ -4,18 +4,19 @@
  * This file is a minimal stand-in for libjack (the functions mixer.c calls) plus a main(). It is compiled
  * together with zynlibs/zynmixer/mixer.c (with -DMIXBUS for the mixbus library) by test_period_size.py.
  *
- * Why not a real server: jackd2 changes the period with the process thread stopped and delivers the
- * buffer-size callback before the first period of the new size, so it never shows the defect. The JACK
- * client library of PipeWire reports the new quantum to the buffer-size callback from its notification
- * thread, while the process callback already runs with the new number of frames. This harness reproduces
- * that ordering: the server "reports" one size to jack_get_buffer_size() and runs periods of another.
+ * Why not a real server: a server decides when the size it reports and the size it runs differ, so a test on
+ * one cannot choose the case. jackd2 changes the period with the process thread stopped and calls the buffer-size
+ * callback first. PipeWire's JACK library (0.3.x) can report (jack_nframes_t)-1 to jack_get_buffer_size() before
+ * the client is active and then runs the first period at the real quantum without a callback. Here the "server"
+ * reports one size to jack_get_buffer_size() and runs periods of another, with the callback before, after the
+ * first period, or never.
  *
  * Environment:
  *   HARNESS_REPORTED   size returned by jack_get_buffer_size() (and so seen by init())     default 256
  *   HARNESS_FRAMES     frames of every process cycle                                       default = REPORTED
  *   HARNESS_NOTIFY     "before": buffer-size callback before the first cycle (jackd2 ordering)
- *                      "late":   callback after the first cycle (PipeWire ordering)          default "late"
- *                      "never":  no callback
+ *                      "late":   callback after the first cycle                               default "late"
+ *                      "never":  no callback (PipeWire 0.3.x after an unusable reported size)
  *   HARNESS_SOLO       1: solo the first strip before running (channel mixer)               default 0
  *   HARNESS_CYCLES     process cycles to run                                               default 4
  *
