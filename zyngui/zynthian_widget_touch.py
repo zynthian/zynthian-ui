@@ -1057,6 +1057,24 @@ class ZynthianTouchWidget(zynthian_widget_base.zynthian_widget_base):
             x0 + 1, y0 + 2, x0 + 4, y1 - 2, fill=accent, outline=""
         )
 
+    def _default_norm(self, zctrl):
+        """Return normalized [0..1] position of zctrl.value_default, or None."""
+        if zctrl is None:
+            return None
+        default = getattr(zctrl, "value_default", None)
+        if default is None:
+            return None
+        ticks = getattr(zctrl, "ticks", None)
+        if ticks and len(ticks) > 1:
+            best = min(range(len(ticks)), key=lambda i: abs(ticks[i] - default))
+            return best / float(len(ticks) - 1)
+        vmin = float(getattr(zctrl, "value_min", 0.0))
+        vmax = float(getattr(zctrl, "value_max", 1.0))
+        span = vmax - vmin
+        if abs(span) < 1e-12:
+            return None
+        return max(0.0, min(1.0, (float(default) - vmin) / span))
+
     def draw_slider(
         self,
         x0,
@@ -1069,7 +1087,7 @@ class ZynthianTouchWidget(zynthian_widget_base.zynthian_widget_base):
         enc_idx=None,
         fmt=None,
     ):
-        """Horizontal touch slider (drag + double-tap reset)."""
+        """Horizontal touch slider with centered layout and default-value tick."""
         c = self.widget_canvas
         accent = accent or self.pal["accent"]
         lbl = label if label is not None else getattr(zctrl, "short_name", None) or getattr(zctrl, "name", "")
@@ -1080,38 +1098,48 @@ class ZynthianTouchWidget(zynthian_widget_base.zynthian_widget_base):
             x0, y0, x1, y1, fill=self.pal["panel"], outline=self.pal["border"], width=1
         )
         self._draw_active_bar(x0, y0, y1, enc_idx is not None, accent)
-        pad = 9
-        head_x = x0 + pad
-        top_y = y0 + 14
-        val_w = max(48, min(110, (x1 - x0) * 0.36))
-        lbl_w = max(24, (x1 - pad - val_w) - head_x)
+        pad = 10
+        h = max(36.0, y1 - y0)
+        track_h = max(14.0, min(22.0, h * 0.26))
+        block_h = 22.0 + 10.0 + track_h
+        top = y0 + max(8.0, (h - block_h) * 0.5)
+        text_y = top + 10.0
+
+        val_w = max(52, min(120, (x1 - x0) * 0.40))
+        lbl_w = max(24, (x1 - pad - val_w) - (x0 + pad))
+        val_fsz = 13 if h >= 80 else 11
+        lbl_fsz = 12 if h >= 80 else 11
         c.create_text(
-            head_x,
-            top_y,
+            x0 + pad,
+            text_y,
             text=lbl,
             fill=self.pal["text"],
             anchor="w",
-            font=self.fit_font(lbl, lbl_w, 11, bold=True),
+            font=self.fit_font(lbl, lbl_w, lbl_fsz, bold=True),
         )
         c.create_text(
             x1 - pad,
-            top_y,
+            text_y,
             text=val_txt,
             fill=accent,
             anchor="e",
-            font=self.fit_font(val_txt, val_w, 11, bold=True),
+            font=self.fit_font(val_txt, val_w, val_fsz, bold=True),
         )
 
         tx0 = x0 + pad
         tx1 = x1 - pad
-        ty0 = max(y0 + 28, y1 - 24)
-        ty1 = y1 - 8
+        ty0 = top + 28.0
+        ty1 = min(y1 - 8.0, ty0 + track_h)
         c.create_rectangle(
             tx0, ty0, tx1, ty1, fill=self.pal["track"], outline=self.pal["border"], width=1
         )
         fx1 = tx0 + (tx1 - tx0) * norm
         if fx1 > tx0 + 1:
             c.create_rectangle(tx0, ty0, fx1, ty1, fill=accent, outline="")
+        dnorm = self._default_norm(zctrl)
+        if dnorm is not None:
+            dx = tx0 + (tx1 - tx0) * dnorm
+            c.create_line(dx, ty0 - 2, dx, ty1 + 2, fill=self.pal["dim"], width=1)
 
         self.add_hitbox(
             x0,
@@ -1146,31 +1174,38 @@ class ZynthianTouchWidget(zynthian_widget_base.zynthian_widget_base):
             x0, y0, x1, y1, fill=self.pal["panel"], outline=self.pal["border"], width=1
         )
         self._draw_active_bar(x0, y0, y1, enc_idx is not None, accent)
-        pad = 9
-        top_y = y0 + 14
-        val_w = max(52, min(110, (x1 - x0) * 0.38))
+        pad = 10
+        h = max(36.0, y1 - y0)
+        track_h = max(14.0, min(22.0, h * 0.26))
+        block_h = 22.0 + 10.0 + track_h
+        top = y0 + max(8.0, (h - block_h) * 0.5)
+        text_y = top + 10.0
+
+        val_w = max(56, min(120, (x1 - x0) * 0.42))
         lbl_w = max(24, (x1 - pad - val_w) - (x0 + pad))
+        val_fsz = 13 if h >= 80 else 11
+        lbl_fsz = 12 if h >= 80 else 11
         c.create_text(
             x0 + pad,
-            top_y,
+            text_y,
             text=lbl,
             fill=self.pal["text"],
             anchor="w",
-            font=self.fit_font(lbl, lbl_w, 11, bold=True),
+            font=self.fit_font(lbl, lbl_w, lbl_fsz, bold=True),
         )
         c.create_text(
             x1 - pad,
-            top_y,
+            text_y,
             text=val_txt,
             fill=accent,
             anchor="e",
-            font=self.fit_font(val_txt, val_w, 11, bold=True),
+            font=self.fit_font(val_txt, val_w, val_fsz, bold=True),
         )
 
         tx0 = x0 + pad
         tx1 = x1 - pad
-        ty0 = max(y0 + 28, y1 - 24)
-        ty1 = y1 - 8
+        ty0 = top + 28.0
+        ty1 = min(y1 - 8.0, ty0 + track_h)
         c.create_rectangle(
             tx0, ty0, tx1, ty1, fill=self.pal["track"], outline=self.pal["border"], width=1
         )
@@ -1179,7 +1214,7 @@ class ZynthianTouchWidget(zynthian_widget_base.zynthian_widget_base):
         fx0, fx1 = (cx, vx) if vx >= cx else (vx, cx)
         if fx1 - fx0 > 1:
             c.create_rectangle(fx0, ty0, fx1, ty1, fill=accent, outline="")
-        c.create_line(cx, ty0 - 2, cx, ty1 + 2, fill=self.pal["text"], width=2)
+        c.create_line(cx, ty0 - 3, cx, ty1 + 3, fill=self.pal["text"], width=2)
 
         self.add_hitbox(
             x0,
@@ -1256,12 +1291,12 @@ class ZynthianTouchWidget(zynthian_widget_base.zynthian_widget_base):
         )
 
     def draw_toggle(self, x0, y0, x1, y1, zctrl, label=None, accent=None, enc_idx=None):
-        """Boolean touch toggle card."""
+        """Boolean touch toggle card with centered switch and LED status indicator."""
         c = self.widget_canvas
         accent = accent or self.pal["accent"]
         lbl = label if label is not None else getattr(zctrl, "short_name", None) or getattr(zctrl, "name", "")
         is_on = zctrl_norm(zctrl) >= 0.5
-        val_txt = format_zctrl_value(zctrl)
+        val_txt = format_zctrl_value(zctrl) or ("ON" if is_on else "OFF")
 
         c.create_rectangle(
             x0,
@@ -1273,24 +1308,40 @@ class ZynthianTouchWidget(zynthian_widget_base.zynthian_widget_base):
             width=2 if is_on else 1,
         )
         self._draw_active_bar(x0, y0, y1, enc_idx is not None, accent)
-        pad = 9
+        pad = 10
+        h = max(44.0, y1 - y0)
+        btn_h = max(30.0, min(42.0, h * 0.42))
+        block_h = 20.0 + 10.0 + btn_h
+        top = y0 + max(8.0, (h - block_h) * 0.5)
+
         c.create_text(
             x0 + pad,
-            y0 + 14,
+            top + 10.0,
             text=lbl,
             fill=self.pal["text"],
             anchor="w",
-            font=self.fit_font(lbl, max(20, x1 - x0 - 2 * pad), 11, bold=True),
+            font=self.fit_font(lbl, max(20, x1 - x0 - 2 * pad - 18), 12 if h >= 80 else 11, bold=True),
         )
-        by0 = max(y0 + 30, y1 - 42)
-        by1 = y1 - 8
+        # LED status dot top-right of block
+        lr = 5
+        lx = x1 - pad - lr
+        ly = top + 10.0
+        c.create_oval(
+            lx - lr, ly - lr, lx + lr, ly + lr,
+            fill=accent if is_on else self.pal["track"],
+            outline=accent if is_on else self.pal["border"],
+            width=1,
+        )
+
+        by0 = top + 28.0
+        by1 = min(y1 - 8.0, by0 + btn_h)
         self.draw_pill(
-            x0 + pad, by0, x1 - pad, by1, val_txt, is_on, accent, None, None
+            x0 + pad, by0, x1 - pad, by1, val_txt.upper(), is_on, accent, None, None
         )
         self.add_hitbox(x0, y0, x1, y1, "toggle", {"zctrl": zctrl})
 
     def draw_enum(self, x0, y0, x1, y1, zctrl, label=None, accent=None, enc_idx=None):
-        """Enumerated selector card (segmented pills for <=4 options, cycle for >4)."""
+        """Enumerated selector card (segmented pills for <=4 options, prev/next for >4)."""
         c = self.widget_canvas
         accent = accent or self.pal["accent"]
         lbl = label if label is not None else getattr(zctrl, "short_name", None) or getattr(zctrl, "name", "")
@@ -1308,18 +1359,33 @@ class ZynthianTouchWidget(zynthian_widget_base.zynthian_widget_base):
             x0, y0, x1, y1, fill=self.pal["panel"], outline=self.pal["border"], width=1
         )
         self._draw_active_bar(x0, y0, y1, enc_idx is not None, accent)
-        pad = 9
+        pad = 10
+        h = max(44.0, y1 - y0)
+        btn_h = max(30.0, min(42.0, h * 0.42))
+        block_h = 20.0 + 10.0 + btn_h
+        top = y0 + max(8.0, (h - block_h) * 0.5)
+
         c.create_text(
             x0 + pad,
-            y0 + 14,
+            top + 10.0,
             text=lbl,
             fill=self.pal["text"],
             anchor="w",
-            font=self.fit_font(lbl, max(20, x1 - x0 - 2 * pad), 11, bold=True),
+            font=self.fit_font(lbl, max(20, (x1 - x0) * 0.65), 12 if h >= 80 else 11, bold=True),
         )
+        if len(labels) > 4:
+            cnt = f"{cur_idx + 1} / {len(labels)}"
+            c.create_text(
+                x1 - pad,
+                top + 10.0,
+                text=cnt,
+                fill=self.pal["dim"],
+                anchor="e",
+                font=self.fit_font(cnt, 60, 10),
+            )
 
-        by0 = max(y0 + 30, y1 - 42)
-        by1 = y1 - 8
+        by0 = top + 28.0
+        by1 = min(y1 - 8.0, by0 + btn_h)
         if 1 < len(labels) <= 4:
             gap = 4
             bw = (x1 - x0 - 2 * pad - gap * (len(labels) - 1)) / len(labels)
@@ -1339,16 +1405,18 @@ class ZynthianTouchWidget(zynthian_widget_base.zynthian_widget_base):
                 )
         else:
             val_txt = format_zctrl_value(zctrl)
-            self.draw_pill(
-                x0 + pad,
-                by0,
-                x1 - pad,
-                by1,
-                f"◀  {val_txt}  ▶",
-                True,
-                accent,
-                "enum_cycle",
-                {"zctrl": zctrl, "x0": x0 + pad, "x1": x1 - pad},
+            step_w = max(34.0, min(44.0, (x1 - x0) * 0.18))
+            self.draw_pill(x0 + pad, by0, x0 + pad + step_w, by1, "◀", False, accent, "enum_step", {"zctrl": zctrl, "step": -1})
+            self.draw_pill(x1 - pad - step_w, by0, x1 - pad, by1, "▶", False, accent, "enum_step", {"zctrl": zctrl, "step": 1})
+            mx0 = x0 + pad + step_w + 4
+            mx1 = x1 - pad - step_w - 4
+            c.create_rectangle(mx0, by0, mx1, by1, fill=self.pal["track"], outline=accent, width=1)
+            c.create_text(
+                (mx0 + mx1) * 0.5,
+                (by0 + by1) * 0.5,
+                text=val_txt,
+                fill=accent,
+                font=self.fit_font(val_txt, max(20, mx1 - mx0 - 8), 12, bold=True),
             )
 
     @staticmethod
@@ -1654,66 +1722,136 @@ class ZynthianTouchWidget(zynthian_widget_base.zynthian_widget_base):
                 return list(zlist[:4])
         return []
 
+    @classmethod
+    def _is_waveform_enum(cls, zctrl):
+        labels = getattr(zctrl, "labels", None) or []
+        if not (3 <= len(labels) <= 8):
+            return False
+        hits = 0
+        for lbl in labels:
+            s = str(lbl).strip().lower()
+            if any(k in s for k in ("sin", "tri", "saw", "ramp", "sqr", "sq", "pulse", "s&h", "sample", "noise", "rand")):
+                hits += 1
+        return hits >= max(2, int(len(labels) * 0.6))
+
+    @staticmethod
+    def _is_bipolar_numeric(zctrl):
+        vmin = float(getattr(zctrl, "value_min", 0.0))
+        vmax = float(getattr(zctrl, "value_max", 1.0))
+        if vmin < 0.0 < vmax:
+            return True
+        txt = f"{getattr(zctrl, 'symbol', '')} {getattr(zctrl, 'name', '')}".lower()
+        return any(k in txt for k in ("transpose", "detune", "pan", "balance", "tune"))
+
+    def draw_auto_control(self, x0, y0, x1, y1, zctrl, accent=None, enc_idx=None, fmt=None):
+        """Render a zctrl with the best-fitting visual control (toggle/wave/enum/bipolar/slider)."""
+        kind = zctrl_kind(zctrl)
+        if kind == "toggle":
+            self.draw_toggle(x0, y0, x1, y1, zctrl, accent=accent, enc_idx=enc_idx)
+        elif kind == "enum":
+            if self._is_waveform_enum(zctrl):
+                self.draw_wave_selector(x0, y0, x1, y1, zctrl, accent=accent, enc_idx=enc_idx)
+            else:
+                self.draw_enum(x0, y0, x1, y1, zctrl, accent=accent, enc_idx=enc_idx)
+        elif self._is_bipolar_numeric(zctrl):
+            vmin = float(getattr(zctrl, "value_min", 0.0))
+            vmax = float(getattr(zctrl, "value_max", 1.0))
+            center = (-vmin / (vmax - vmin)) if (vmin < 0.0 < vmax) else 0.5
+            self.draw_bipolar_slider(
+                x0, y0, x1, y1, zctrl, accent=accent, enc_idx=enc_idx, fmt=fmt, center=center
+            )
+        else:
+            self.draw_slider(x0, y0, x1, y1, zctrl, accent=accent, enc_idx=enc_idx, fmt=fmt)
+
+    def draw_control_grid(self, x0, y0, x1, y1, zctrls=None, accent=None, fmts=None):
+        """Adaptive layout for 1..4 controllers with zero empty placeholder boxes."""
+        raw = self.get_active_zctrls() if zctrls is None else list(zctrls[:4])
+        items = [(idx, z) for idx, z in enumerate(raw) if z is not None]
+        if not items:
+            return
+        accent = accent or self.pal["accent"]
+        fmts = fmts or {}
+        gap = 8
+        n = len(items)
+        w = max(40.0, x1 - x0)
+        h = max(40.0, y1 - y0)
+
+        if n == 1:
+            idx, z = items[0]
+            ch = min(h, 150.0)
+            cy0 = y0 + (h - ch) * 0.5
+            self.draw_auto_control(x0, cy0, x1, cy0 + ch, z, accent=accent, enc_idx=idx, fmt=fmts.get(idx))
+            return
+
+        if n == 2:
+            ch = min(h, 160.0)
+            cy0 = y0 + (h - ch) * 0.5
+            cw = (w - gap) * 0.5
+            for pos, (idx, z) in enumerate(items):
+                cx0 = x0 + pos * (cw + gap)
+                self.draw_auto_control(cx0, cy0, cx0 + cw, cy0 + ch, z, accent=accent, enc_idx=idx, fmt=fmts.get(idx))
+            return
+
+        if n == 3:
+            cw = (w - gap) * 0.5
+            ch = (h - gap) * 0.5
+            for pos in range(2):
+                idx, z = items[pos]
+                cx0 = x0 + pos * (cw + gap)
+                self.draw_auto_control(cx0, y0, cx0 + cw, y0 + ch, z, accent=accent, enc_idx=idx, fmt=fmts.get(idx))
+            idx, z = items[2]
+            self.draw_auto_control(x0, y0 + ch + gap, x1, y1, z, accent=accent, enc_idx=idx, fmt=fmts.get(idx))
+            return
+
+        # n == 4: classic 2x2 grid
+        cw = (w - gap) * 0.5
+        ch = (h - gap) * 0.5
+        for pos, (idx, z) in enumerate(items):
+            col = pos % 2
+            row = pos // 2
+            cx0 = x0 + col * (cw + gap)
+            cy0 = y0 + row * (ch + gap)
+            self.draw_auto_control(cx0, cy0, cx0 + cw, cy0 + ch, z, accent=accent, enc_idx=idx, fmt=fmts.get(idx))
+
     def draw_fallback_page(self, x0, y0, x1, y1, page_title=None, zctrls=None):
-        """Render the current page's 4 controllers in the unified default touch style."""
+        """Render the fallback screen with compact page stepper + adaptive control grid."""
         c = self.widget_canvas
         title = page_title or self.active_page_title or "Parameters"
         zctrls = self.get_active_zctrls() if zctrls is None else list(zctrls[:4])
         accent = self.pal["accent"]
 
-        sub_h = 26
-        c.create_rectangle(
-            x0, y0, x1, y0 + sub_h, fill=self.pal["panel"], outline=self.pal["border"], width=1
+        sub_h = 32
+        sec = (
+            self._sections[self.active_section_idx]
+            if 0 <= self.active_section_idx < len(self._sections)
+            else None
         )
-        c.create_text(
-            x0 + 10,
-            y0 + sub_h * 0.5,
-            text=title,
-            fill=self.pal["text"],
-            anchor="w",
-            font=self.fit_font(title, max(40, (x1 - x0) * 0.65), 11, bold=True),
-        )
-        hint = "UP/DOWN: page  •  BOLD: section"
-        c.create_text(
-            x1 - 10,
-            y0 + sub_h * 0.5,
-            text=hint,
-            fill=self.pal["dim"],
-            anchor="e",
-            font=self.fit_font(hint, max(40, (x1 - x0) * 0.32), 9),
-        )
+        n_subs = len(sec.subpages) if sec else 0
+        if sec and n_subs > 1:
+            btn_w = 40
+            self.draw_pill(x0, y0, x0 + btn_w, y0 + sub_h, "◀", False, accent, "section_step", -1)
+            self.draw_pill(x1 - btn_w, y0, x1, y0 + sub_h, "▶", False, accent, "section_step", 1)
+            mx0, mx1 = x0 + btn_w + 6, x1 - btn_w - 6
+            c.create_rectangle(mx0, y0, mx1, y0 + sub_h, fill=self.pal["panel"], outline=self.pal["border"], width=1)
+            hdr_txt = f"{title}   ({self.active_subpage_idx + 1} / {n_subs})"
+            c.create_text(
+                (mx0 + mx1) * 0.5,
+                y0 + sub_h * 0.5,
+                text=hdr_txt,
+                fill=self.pal["text"],
+                font=self.fit_font(hdr_txt, max(40, mx1 - mx0 - 12), 11, bold=True),
+            )
+        else:
+            c.create_rectangle(x0, y0, x1, y0 + sub_h, fill=self.pal["panel"], outline=self.pal["border"], width=1)
+            c.create_text(
+                (x0 + x1) * 0.5,
+                y0 + sub_h * 0.5,
+                text=title,
+                fill=self.pal["text"],
+                font=self.fit_font(title, max(40, x1 - x0 - 16), 11, bold=True),
+            )
 
-        gap = 8
-        gx0, gy0 = x0, y0 + sub_h + gap
-        gw = max(40.0, (x1 - gx0 - gap) / 2.0)
-        gh = max(40.0, (y1 - gy0 - gap) / 2.0)
-
-        for idx in range(4):
-            col = idx % 2
-            row = idx // 2
-            cx0 = gx0 + col * (gw + gap)
-            cy0 = gy0 + row * (gh + gap)
-            cx1 = cx0 + gw
-            cy1 = cy0 + gh
-            z = zctrls[idx] if idx < len(zctrls) else None
-            if z is None:
-                c.create_rectangle(
-                    cx0,
-                    cy0,
-                    cx1,
-                    cy1,
-                    fill=self.pal["bg"],
-                    outline=self.pal["grid"],
-                    width=1,
-                )
-                continue
-            kind = zctrl_kind(z)
-            if kind == "toggle":
-                self.draw_toggle(cx0, cy0, cx1, cy1, z, accent=accent, enc_idx=idx)
-            elif kind == "enum":
-                self.draw_enum(cx0, cy0, cx1, cy1, z, accent=accent, enc_idx=idx)
-            else:
-                self.draw_slider(cx0, cy0, cx1, cy1, z, accent=accent, enc_idx=idx)
+        self.draw_control_grid(x0, y0 + sub_h + 8, x1, y1, zctrls=zctrls, accent=accent)
 
     # ------------------------------------------------------------------
     # Frame Dispatch & Dirty Checking
@@ -1832,6 +1970,16 @@ class ZynthianTouchWidget(zynthian_widget_base.zynthian_widget_base):
             self.redraw()
             return
 
+        if kind == "section_step":
+            if 0 <= self.active_section_idx < len(self._sections):
+                subs = self._sections[self.active_section_idx].subpages
+                if subs:
+                    nxt = (self.active_subpage_idx + int(payload)) % len(subs)
+                    self.select_page(subs[nxt].title)
+                    self._last_snapshot = None
+                    self.redraw()
+            return
+
         if kind == "toggle":
             zctrl_toggle(payload["zctrl"])
             self._last_snapshot = None
@@ -1840,6 +1988,12 @@ class ZynthianTouchWidget(zynthian_widget_base.zynthian_widget_base):
 
         if kind == "enum_set":
             zctrl_set_enum_index(payload["zctrl"], payload["index"])
+            self._last_snapshot = None
+            self.redraw()
+            return
+
+        if kind == "enum_step":
+            zctrl_step_enum(payload["zctrl"], step=payload["step"])
             self._last_snapshot = None
             self.redraw()
             return
