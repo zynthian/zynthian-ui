@@ -168,6 +168,7 @@ def _install_fake_tk_and_base():
     tk_mod = types.ModuleType("tkinter")
     tk_mod.Frame = FakeFrame
     tk_mod.Canvas = FakeCanvas
+    tk_mod.LAST = "last"
     tk_font = types.ModuleType("tkinter.font")
     tk_font.Font = FakeFont
     tk_mod.font = tk_font

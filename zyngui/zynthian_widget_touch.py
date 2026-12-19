@@ -27,6 +27,7 @@ standard touch controls and automatic fallback screen for Zynthian Tomita.
 
 from dataclasses import dataclass, field
 import logging
+import math
 import time
 import tkinter
 import tkinter.font
@@ -1048,20 +1049,12 @@ class ZynthianTouchWidget(zynthian_widget_base.zynthian_widget_base):
                 sub.title,
             )
 
-    def _draw_encoder_badge(self, x, y, enc_idx, accent):
-        if enc_idx is None:
+    def _draw_active_bar(self, x0, y0, y1, active_enc, accent):
+        """Subtle 3px left accent strip showing a control is bound to a physical knob."""
+        if not active_enc:
             return
-        c = self.widget_canvas
-        bw, bh = 22, 16
-        c.create_rectangle(
-            x, y, x + bw, y + bh, fill=accent, outline=accent, width=1
-        )
-        c.create_text(
-            x + bw * 0.5,
-            y + bh * 0.5,
-            text=f"E{enc_idx + 1}",
-            fill="#0d0e12",
-            font=self.fit_font(f"E{enc_idx + 1}", bw - 2, 8, bold=True),
+        self.widget_canvas.create_rectangle(
+            x0 + 1, y0 + 2, x0 + 4, y1 - 2, fill=accent, outline=""
         )
 
     def draw_slider(
@@ -1086,11 +1079,9 @@ class ZynthianTouchWidget(zynthian_widget_base.zynthian_widget_base):
         c.create_rectangle(
             x0, y0, x1, y1, fill=self.pal["panel"], outline=self.pal["border"], width=1
         )
-        pad = 8
+        self._draw_active_bar(x0, y0, y1, enc_idx is not None, accent)
+        pad = 9
         head_x = x0 + pad
-        if enc_idx is not None:
-            self._draw_encoder_badge(head_x, y0 + 6, enc_idx, accent)
-            head_x += 28
         top_y = y0 + 14
         val_w = max(48, min(110, (x1 - x0) * 0.36))
         lbl_w = max(24, (x1 - pad - val_w) - head_x)
@@ -1131,6 +1122,74 @@ class ZynthianTouchWidget(zynthian_widget_base.zynthian_widget_base):
             {"zctrl": zctrl, "x0": tx0, "x1": tx1},
         )
 
+    def draw_bipolar_slider(
+        self,
+        x0,
+        y0,
+        x1,
+        y1,
+        zctrl,
+        label=None,
+        accent=None,
+        enc_idx=None,
+        fmt=None,
+        center=0.5,
+    ):
+        """Center-zero bipolar touch slider (Transpose, Detune, Pan, EQ Gain)."""
+        c = self.widget_canvas
+        accent = accent or self.pal["accent"]
+        lbl = label if label is not None else getattr(zctrl, "short_name", None) or getattr(zctrl, "name", "")
+        val_txt = format_zctrl_value(zctrl, fmt=fmt)
+        norm = zctrl_norm(zctrl)
+
+        c.create_rectangle(
+            x0, y0, x1, y1, fill=self.pal["panel"], outline=self.pal["border"], width=1
+        )
+        self._draw_active_bar(x0, y0, y1, enc_idx is not None, accent)
+        pad = 9
+        top_y = y0 + 14
+        val_w = max(52, min(110, (x1 - x0) * 0.38))
+        lbl_w = max(24, (x1 - pad - val_w) - (x0 + pad))
+        c.create_text(
+            x0 + pad,
+            top_y,
+            text=lbl,
+            fill=self.pal["text"],
+            anchor="w",
+            font=self.fit_font(lbl, lbl_w, 11, bold=True),
+        )
+        c.create_text(
+            x1 - pad,
+            top_y,
+            text=val_txt,
+            fill=accent,
+            anchor="e",
+            font=self.fit_font(val_txt, val_w, 11, bold=True),
+        )
+
+        tx0 = x0 + pad
+        tx1 = x1 - pad
+        ty0 = max(y0 + 28, y1 - 24)
+        ty1 = y1 - 8
+        c.create_rectangle(
+            tx0, ty0, tx1, ty1, fill=self.pal["track"], outline=self.pal["border"], width=1
+        )
+        cx = tx0 + (tx1 - tx0) * max(0.0, min(1.0, float(center)))
+        vx = tx0 + (tx1 - tx0) * norm
+        fx0, fx1 = (cx, vx) if vx >= cx else (vx, cx)
+        if fx1 - fx0 > 1:
+            c.create_rectangle(fx0, ty0, fx1, ty1, fill=accent, outline="")
+        c.create_line(cx, ty0 - 2, cx, ty1 + 2, fill=self.pal["text"], width=2)
+
+        self.add_hitbox(
+            x0,
+            y0,
+            x1,
+            y1,
+            "slider",
+            {"zctrl": zctrl, "x0": tx0, "x1": tx1},
+        )
+
     def draw_vfader(
         self,
         x0,
@@ -1150,25 +1209,26 @@ class ZynthianTouchWidget(zynthian_widget_base.zynthian_widget_base):
         val_txt = format_zctrl_value(zctrl, fmt=fmt)
         norm = zctrl_norm(zctrl)
 
+        active = enc_idx is not None
         c.create_rectangle(
-            x0, y0, x1, y1, fill=self.pal["panel"], outline=self.pal["border"], width=1
+            x0,
+            y0,
+            x1,
+            y1,
+            fill=self.pal["panel"],
+            outline=accent if active else self.pal["border"],
+            width=2 if active else 1,
         )
         cx = (x0 + x1) * 0.5
         inner_w = max(16, x1 - x0 - 8)
-        if enc_idx is not None:
-            self._draw_encoder_badge(cx - 11, y0 + 4, enc_idx, accent)
-            lbl_y = y0 + 28
-            ty0 = y0 + 38
-        else:
-            lbl_y = y0 + 12
-            ty0 = y0 + 24
         c.create_text(
             cx,
-            lbl_y,
+            y0 + 12,
             text=lbl,
-            fill=self.pal["text"],
+            fill=accent if active else self.pal["text"],
             font=self.fit_font(lbl, inner_w, 10, bold=True),
         )
+        ty0 = y0 + 24
         ty1 = y1 - 24
         tx0 = x0 + max(8, (x1 - x0) * 0.22)
         tx1 = x1 - max(8, (x1 - x0) * 0.22)
@@ -1212,18 +1272,15 @@ class ZynthianTouchWidget(zynthian_widget_base.zynthian_widget_base):
             outline=accent if is_on else self.pal["border"],
             width=2 if is_on else 1,
         )
-        pad = 8
-        head_x = x0 + pad
-        if enc_idx is not None:
-            self._draw_encoder_badge(head_x, y0 + 6, enc_idx, accent)
-            head_x += 28
+        self._draw_active_bar(x0, y0, y1, enc_idx is not None, accent)
+        pad = 9
         c.create_text(
-            head_x,
+            x0 + pad,
             y0 + 14,
             text=lbl,
             fill=self.pal["text"],
             anchor="w",
-            font=self.fit_font(lbl, max(20, x1 - head_x - pad), 11, bold=True),
+            font=self.fit_font(lbl, max(20, x1 - x0 - 2 * pad), 11, bold=True),
         )
         by0 = max(y0 + 30, y1 - 42)
         by1 = y1 - 8
@@ -1250,18 +1307,15 @@ class ZynthianTouchWidget(zynthian_widget_base.zynthian_widget_base):
         c.create_rectangle(
             x0, y0, x1, y1, fill=self.pal["panel"], outline=self.pal["border"], width=1
         )
-        pad = 8
-        head_x = x0 + pad
-        if enc_idx is not None:
-            self._draw_encoder_badge(head_x, y0 + 6, enc_idx, accent)
-            head_x += 28
+        self._draw_active_bar(x0, y0, y1, enc_idx is not None, accent)
+        pad = 9
         c.create_text(
-            head_x,
+            x0 + pad,
             y0 + 14,
             text=lbl,
             fill=self.pal["text"],
             anchor="w",
-            font=self.fit_font(lbl, max(20, x1 - head_x - pad), 11, bold=True),
+            font=self.fit_font(lbl, max(20, x1 - x0 - 2 * pad), 11, bold=True),
         )
 
         by0 = max(y0 + 30, y1 - 42)
@@ -1296,6 +1350,234 @@ class ZynthianTouchWidget(zynthian_widget_base.zynthian_widget_base):
                 "enum_cycle",
                 {"zctrl": zctrl, "x0": x0 + pad, "x1": x1 - pad},
             )
+
+    @staticmethod
+    def _infer_wave_kind(label):
+        s = str(label or "").strip().lower()
+        if "tri" in s:
+            return "tri"
+        if "sawd" in s or "down" in s or "ramp d" in s:
+            return "saw_down"
+        if "saw" in s or "ramp" in s:
+            return "saw_up"
+        if "sqr" in s or "sq" in s or "pulse" in s:
+            return "square"
+        if "sin" in s:
+            return "sine"
+        if "s&h" in s or "sh" in s or "sample" in s or "rand" in s:
+            return "sh"
+        if "noise" in s:
+            return "noise"
+        return "sine"
+
+    def _draw_wave_icon(self, x0, y0, x1, y1, kind, color):
+        c = self.widget_canvas
+        w = max(8.0, x1 - x0)
+        h = max(6.0, y1 - y0)
+        ym = (y0 + y1) * 0.5
+        amp = h * 0.44
+        pts = []
+        if kind == "sine":
+            steps = 16
+            for i in range(steps + 1):
+                t = i / steps
+                pts.extend([x0 + t * w, ym - math.sin(t * 2.0 * math.pi) * amp])
+        elif kind == "tri":
+            pts = [
+                x0, ym,
+                x0 + w * 0.25, ym - amp,
+                x0 + w * 0.75, ym + amp,
+                x1, ym,
+            ]
+        elif kind == "saw_up":
+            pts = [x0, ym + amp, x0 + w * 0.5, ym - amp, x0 + w * 0.5, ym + amp, x1, ym - amp]
+        elif kind == "saw_down":
+            pts = [x0, ym - amp, x0 + w * 0.5, ym + amp, x0 + w * 0.5, ym - amp, x1, ym + amp]
+        elif kind == "square":
+            pts = [
+                x0, ym + amp, x0, ym - amp,
+                x0 + w * 0.5, ym - amp, x0 + w * 0.5, ym + amp,
+                x1, ym + amp, x1, ym - amp,
+            ]
+        elif kind == "sh":
+            levels = (-0.6, 0.8, -0.2, 0.5, -0.9, 0.2)
+            sw = w / len(levels)
+            for i, lv in enumerate(levels):
+                lx0 = x0 + i * sw
+                lx1 = lx0 + sw
+                ly = ym - lv * amp
+                if i > 0:
+                    pts.extend([lx0, ly])
+                pts.extend([lx0, ly, lx1, ly])
+        else:  # noise
+            levels = (0.2, -0.8, 0.9, -0.4, 0.7, -0.9, 0.5, -0.3, 0.8, -0.6)
+            for i, lv in enumerate(levels):
+                pts.extend([x0 + (i / (len(levels) - 1)) * w, ym - lv * amp])
+        c.create_line(*pts, fill=color, width=2)
+
+    def draw_wave_selector(
+        self,
+        x0,
+        y0,
+        x1,
+        y1,
+        zctrl,
+        label=None,
+        accent=None,
+        enc_idx=None,
+        wave_kinds=None,
+    ):
+        """Visual waveform selector with vector wave icons (LFO / Osc shapes)."""
+        c = self.widget_canvas
+        accent = accent or self.pal["accent"]
+        lbl = label if label is not None else getattr(zctrl, "short_name", None) or getattr(zctrl, "name", "Wave")
+        labels = list(getattr(zctrl, "labels", None) or [])
+        if not labels and wave_kinds:
+            labels = list(wave_kinds)
+        if not labels:
+            self.draw_slider(x0, y0, x1, y1, zctrl, label=lbl, accent=accent, enc_idx=enc_idx)
+            return
+
+        cur_idx = 0
+        if hasattr(zctrl, "get_value2index"):
+            try:
+                idx = zctrl.get_value2index()
+                if idx is not None:
+                    cur_idx = int(idx)
+            except Exception:
+                cur_idx = 0
+
+        c.create_rectangle(
+            x0, y0, x1, y1, fill=self.pal["panel"], outline=self.pal["border"], width=1
+        )
+        self._draw_active_bar(x0, y0, y1, enc_idx is not None, accent)
+        pad = 8
+        c.create_text(
+            x0 + pad,
+            y0 + 13,
+            text=lbl,
+            fill=self.pal["text"],
+            anchor="w",
+            font=self.fit_font(lbl, max(24, (x1 - x0) * 0.55), 11, bold=True),
+        )
+        c.create_text(
+            x1 - pad,
+            y0 + 13,
+            text=str(labels[min(cur_idx, len(labels) - 1)]),
+            fill=accent,
+            anchor="e",
+            font=self.fit_font(str(labels[min(cur_idx, len(labels) - 1)]), max(24, (x1 - x0) * 0.4), 10, bold=True),
+        )
+
+        gap = 4
+        n = len(labels)
+        by0 = y0 + 26
+        by1 = y1 - 6
+        bw = max(22.0, (x1 - x0 - 2 * pad - gap * (n - 1)) / n)
+        for i, opt in enumerate(labels):
+            bx0 = x0 + pad + i * (bw + gap)
+            bx1 = bx0 + bw
+            sel = i == cur_idx
+            fill = accent if sel else self.pal["track"]
+            outline = accent if sel else self.pal["border"]
+            fg = "#0d0e12" if sel else self.pal["text"]
+            c.create_rectangle(bx0, by0, bx1, by1, fill=fill, outline=outline, width=2 if sel else 1)
+            wkind = wave_kinds[i] if (wave_kinds and i < len(wave_kinds)) else self._infer_wave_kind(opt)
+            icon_h = max(12.0, (by1 - by0) * 0.52)
+            self._draw_wave_icon(bx0 + 6, by0 + 5, bx1 - 6, by0 + 5 + icon_h, wkind, fg)
+            c.create_text(
+                (bx0 + bx1) * 0.5,
+                by1 - 9,
+                text=str(opt),
+                fill=fg,
+                font=self.fit_font(str(opt), max(12, bw - 4), 8, bold=sel),
+            )
+            self.add_hitbox(bx0, by0, bx1, by1, "enum_set", {"zctrl": zctrl, "index": i})
+
+    def draw_filter_curve(
+        self,
+        x0,
+        y0,
+        x1,
+        y1,
+        z_cut,
+        z_res,
+        mode="lp",
+        label_cut="Cutoff",
+        label_res="Resonance",
+        accent=None,
+        fmt_cut=None,
+        fmt_res=None,
+    ):
+        """Interactive filter frequency-response graph with draggable Cutoff/Res handle."""
+        c = self.widget_canvas
+        accent = accent or self.pal["accent"]
+        nx = zctrl_norm(z_cut)
+        ny = zctrl_norm(z_res)
+
+        c.create_rectangle(
+            x0, y0, x1, y1, fill=self.pal["track"], outline=self.pal["border"], width=1
+        )
+        for i in range(1, 4):
+            gx = x0 + (x1 - x0) * i / 4.0
+            gy = y0 + (y1 - y0) * i / 4.0
+            c.create_line(gx, y0, gx, y1, fill=self.pal["grid"], width=1)
+            c.create_line(x0, gy, x1, gy, fill=self.pal["grid"], width=1)
+
+        # Compute clean 2-pole SVF-style response curve
+        pad = 10.0
+        gx0, gx1 = x0 + pad, x1 - pad
+        gy0, gy1 = y0 + 24.0, y1 - pad
+        gw = max(16.0, gx1 - gx0)
+        gh = max(16.0, gy1 - gy0)
+        fc = max(0.06, min(0.96, nx))
+        q = 0.65 + ny * 5.2
+        pts = []
+        steps = 44
+        for i in range(steps + 1):
+            t = i / steps
+            r = (t + 0.04) / (fc + 0.04)
+            r2 = r * r
+            denom = math.sqrt((1.0 - r2) ** 2 + (r / q) ** 2)
+            if mode == "hp":
+                mag = r2 / max(1e-4, denom)
+            elif mode == "bp":
+                mag = (r / q) / max(1e-4, denom)
+            elif mode == "notch":
+                mag = abs(1.0 - r2) / max(1e-4, denom)
+            else:
+                mag = 1.0 / max(1e-4, denom)
+            # Map magnitude [0..~3.5] to vertical [0..1]
+            db_norm = max(0.0, min(1.0, 0.58 * min(1.0, mag) + 0.42 * max(0.0, min(1.0, (mag - 1.0) / 3.0))))
+            pts.extend([gx0 + t * gw, gy1 - db_norm * gh])
+        c.create_line(*pts, fill=accent, width=3)
+
+        r_dot = 9
+        px = (x0 + r_dot) + max(1.0, (x1 - x0) - 2 * r_dot) * nx
+        py = (y1 - r_dot) - max(1.0, (y1 - y0 - 20) - 2 * r_dot) * ny
+        c.create_line(px, y0 + 22, px, y1, fill=mix_hex(accent, self.pal["bg"], 0.6), width=1)
+        c.create_oval(
+            px - r_dot, py - r_dot, px + r_dot, py + r_dot,
+            fill=accent, outline=self.pal["text"], width=2,
+        )
+
+        txt = f"{label_cut}: {format_zctrl_value(z_cut, fmt=fmt_cut)}  |  {label_res}: {format_zctrl_value(z_res, fmt=fmt_res)}"
+        c.create_text(
+            x0 + 8,
+            y0 + 12,
+            text=txt,
+            fill=self.pal["text"],
+            anchor="w",
+            font=self.fit_font(txt, max(24, x1 - x0 - 16), 10, bold=True),
+        )
+        self.add_hitbox(
+            x0,
+            y0,
+            x1,
+            y1,
+            "xy_pad",
+            {"zx": z_cut, "zy": z_res, "x0": x0 + r_dot, "y0": y0 + 22, "x1": x1 - r_dot, "y1": y1 - r_dot},
+        )
 
     def draw_xy_pad(
         self,
