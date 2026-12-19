@@ -90,48 +90,63 @@ def shift_hex(color, delta, fallback=None):
     return _fmt_hex(rgb[0] + delta, rgb[1] + delta, rgb[2] + delta)
 
 
+def _desaturate_if_neon(color, fallback="#4ea1f3"):
+    """Soften overly saturated neon theme colors into a refined studio accent."""
+    rgb = _parse_hex(color)
+    if rgb is None:
+        return fallback
+    r, g, b = rgb
+    mx, mn = max(r, g, b), min(r, g, b)
+    # Pure neon green from default Tk/Zynthian configs -> refine into steel blue
+    if g > 130 and r < 50 and b < 50:
+        return fallback
+    if mx - mn > 200:
+        return mix_hex(color, "#d8e0ec", 0.22, fallback=fallback)
+    return color
+
+
 def build_theme_palette(cfg=None):
-    """Derive a high-contrast touch widget palette from Zynthian's theme config."""
+    """Derive a refined, unified studio-hardware dark palette from Zynthian's theme."""
     cfg = cfg or zynthian_gui_config
-    bg = getattr(cfg, "color_bg", "#0d0e12") or "#0d0e12"
-    panel = getattr(cfg, "color_panel_bg", "#1b1c22") or "#1b1c22"
-    panel_hi = getattr(cfg, "color_panel_hl", "#252730") or "#252730"
-    border = getattr(cfg, "color_off", "#333644") or "#333644"
-    accent = getattr(cfg, "color_hl", None) or getattr(cfg, "color_on", "#4dabf7") or "#4dabf7"
-    text = getattr(cfg, "color_tx", "#f1f3f5") or "#f1f3f5"
-    dim = getattr(cfg, "color_tx_off", "#808496") or "#808496"
-    warn = getattr(cfg, "color_warn", "#ffd43b") or "#ffd43b"
-    error = getattr(cfg, "color_error", "#ff6b6b") or "#ff6b6b"
+    bg = getattr(cfg, "color_bg", "#0c0e13") or "#0c0e13"
+    host_panel = getattr(cfg, "color_panel_bg", "#171a22") or "#171a22"
+    text = getattr(cfg, "color_tx", "#f3f5f9") or "#f3f5f9"
+    dim = getattr(cfg, "color_tx_off", "#838b9e") or "#838b9e"
+    raw_accent = getattr(cfg, "color_hl", None) or getattr(cfg, "color_on", "#4ea1f3") or "#4ea1f3"
+    accent = _desaturate_if_neon(raw_accent, fallback="#4ea1f3")
+    warn = getattr(cfg, "color_warn", "#e5993e") or "#e5993e"
+    error = getattr(cfg, "color_error", "#e06c75") or "#e06c75"
 
-    rgb_p = _parse_hex(panel)
-    rgb_bg = _parse_hex(bg)
-    if rgb_p is not None and rgb_bg is not None:
-        lum_p = 0.299 * rgb_p[0] + 0.587 * rgb_p[1] + 0.114 * rgb_p[2]
-        if lum_p >= 24:
-            track = mix_hex(panel, bg, 0.58, fallback="#101218")
-            if track.lower() == panel.lower():
-                track = shift_hex(panel, -18, fallback="#101218")
-        else:
-            track = shift_hex(panel, 22, fallback="#282a36")
+    # Keep surfaces dark and calm even when host color_panel_bg is lighter slate
+    rgb_p = _parse_hex(host_panel)
+    if rgb_p is not None and (0.299 * rgb_p[0] + 0.587 * rgb_p[1] + 0.114 * rgb_p[2]) > 46:
+        panel = mix_hex(host_panel, bg, 0.58, fallback="#171a22")
     else:
-        track = "#12141b" if str(panel).lower() != "#12141b" else "#282a36"
+        panel = host_panel
 
-    grid = mix_hex(panel, border, 0.45, fallback="#262833")
-    if grid.lower() == border.lower() or grid.lower() == panel.lower():
-        grid = shift_hex(panel, 16, fallback="#262833")
+    panel_hi = shift_hex(panel, 16, fallback="#222633")
+    track = mix_hex(panel, bg, 0.65, fallback="#0f1117")
+    if track.lower() == panel.lower():
+        track = shift_hex(panel, -12, fallback="#0f1117")
 
-    if panel_hi.lower() == panel.lower():
-        panel_hi = shift_hex(panel, 16, fallback="#252730")
+    border = mix_hex(panel, text, 0.14, fallback="#2c3140")
+    border_hi = mix_hex(panel, text, 0.28, fallback="#464e66")
+    grid = mix_hex(track, border, 0.50, fallback="#1f232e")
+    text_sub = mix_hex(text, dim, 0.42, fallback="#b4bccb")
 
     return {
         "bg": bg,
         "panel": panel,
         "panel_hi": panel_hi,
         "border": border,
+        "border_hi": border_hi,
         "grid": grid,
         "track": track,
         "accent": accent,
+        "signal": "#4cc38a",
+        "amber": "#e5993e",
         "text": text,
+        "text_sub": text_sub,
         "dim": dim,
         "warn": warn,
         "error": error,
@@ -957,20 +972,22 @@ class ZynthianTouchWidget(zynthian_widget_base.zynthian_widget_base):
         self.hitboxes.append((x0, y0, x1, y1, kind, payload))
 
     def draw_pill(self, x0, y0, x1, y1, text, active, accent, hit_kind, hit_payload):
+        """Refined hardware-style button: calm surface + accent underline when active."""
         c = self.widget_canvas
-        fill = accent if active else self.pal["panel"]
-        outline = accent if active else self.pal["border"]
-        fg = "#0d0e12" if active else self.pal["text"]
-        c.create_rectangle(
-            x0, y0, x1, y1, fill=fill, outline=outline, width=2 if active else 1
-        )
+        accent = accent or self.pal["accent"]
+        fill = self.pal["panel_hi"] if active else self.pal["panel"]
+        outline = self.pal["border_hi"] if active else self.pal["border"]
+        fg = self.pal["text"] if active else self.pal["text_sub"]
+        c.create_rectangle(x0, y0, x1, y1, fill=fill, outline=outline, width=1)
+        if active:
+            c.create_rectangle(x0 + 2, y1 - 3, x1 - 2, y1, fill=accent, outline="")
         fsz = max(8, min(13, int((y1 - y0) * 0.34)))
         c.create_text(
             (x0 + x1) * 0.5,
-            (y0 + y1) * 0.5,
+            (y0 + y1) * 0.5 - (1 if active else 0),
             text=text,
             fill=fg,
-            font=self.fit_font(text, max(8, x1 - x0 - 6), fsz, bold=active),
+            font=self.fit_font(text, max(8, x1 - x0 - 8), fsz, bold=active),
         )
         if hit_kind is not None:
             self.add_hitbox(x0, y0, x1, y1, hit_kind, hit_payload)
@@ -985,9 +1002,10 @@ class ZynthianTouchWidget(zynthian_widget_base.zynthian_widget_base):
         active_idx=None,
         left_slot=None,
         right_slot=None,
-        gap=6,
+        gap=4,
     ):
-        """Draw the 1st-level section tab bar with optional left/right slots."""
+        """Draw the unified 1st-level section tab bar with subtle underline indicator."""
+        c = self.widget_canvas
         sections = self._sections if sections is None else sections
         active_idx = self.active_section_idx if active_idx is None else active_idx
         tx0, tx1 = x0, x1
@@ -995,35 +1013,41 @@ class ZynthianTouchWidget(zynthian_widget_base.zynthian_widget_base):
         if left_slot is not None:
             lw, lbl, active, col, kind, payload = left_slot
             self.draw_pill(tx0, y0, tx0 + lw, y1, lbl, active, col, kind, payload)
-            tx0 += lw + gap
+            tx0 += lw + 6
 
         if right_slot is not None:
             rw, lbl, active, col, kind, payload = right_slot
             self.draw_pill(tx1 - rw, y0, tx1, y1, lbl, active, col, kind, payload)
-            tx1 -= rw + gap
+            tx1 -= rw + 6
 
         if not sections:
             return
+        # Recessed container bar for tabs
+        c.create_rectangle(tx0, y0, tx1, y1, fill=self.pal["track"], outline=self.pal["border"], width=1)
         n = len(sections)
-        tw = max(24.0, (tx1 - tx0 - gap * (n - 1)) / n)
+        inner_pad = 2
+        tw = max(24.0, (tx1 - tx0 - 2 * inner_pad - gap * (n - 1)) / n)
         for i, sec in enumerate(sections):
-            bx0 = tx0 + i * (tw + gap)
+            bx0 = tx0 + inner_pad + i * (tw + gap)
             bx1 = bx0 + tw
-            col = sec.accent or self.pal["accent"]
-            self.draw_pill(
-                bx0,
-                y0,
-                bx1,
-                y1,
-                sec.title,
-                i == active_idx,
-                col,
-                "section",
-                i,
+            active = (i == active_idx)
+            col = self.pal["accent"]
+            if active:
+                c.create_rectangle(bx0, y0 + 2, bx1, y1 - 2, fill=self.pal["panel_hi"], outline=self.pal["border_hi"], width=1)
+                c.create_rectangle(bx0 + 3, y1 - 4, bx1 - 3, y1 - 1, fill=col, outline="")
+            fsz = max(8, min(13, int((y1 - y0) * 0.34)))
+            c.create_text(
+                (bx0 + bx1) * 0.5,
+                (y0 + y1) * 0.5 - (1 if active else 0),
+                text=sec.title,
+                fill=self.pal["text"] if active else self.pal["dim"],
+                font=self.fit_font(sec.title, max(8, tw - 6), fsz, bold=active),
             )
+            self.add_hitbox(bx0, y0, bx1, y1, "section", i)
 
-    def draw_subpage_bar(self, x0, y0, x1, y1, sec_idx=None, gap=6):
-        """Draw 2nd-level subpage selector pills for the active section."""
+    def draw_subpage_bar(self, x0, y0, x1, y1, sec_idx=None, gap=4):
+        """Draw 2nd-level segmented subpage bar inside a recessed track."""
+        c = self.widget_canvas
         sec_idx = self.active_section_idx if sec_idx is None else sec_idx
         if not (0 <= sec_idx < len(self._sections)):
             return
@@ -1031,30 +1055,34 @@ class ZynthianTouchWidget(zynthian_widget_base.zynthian_widget_base):
         subs = sec.subpages
         if len(subs) <= 1:
             return
+        c.create_rectangle(x0, y0, x1, y1, fill=self.pal["track"], outline=self.pal["border"], width=1)
         n = len(subs)
-        bw = max(24.0, (x1 - x0 - gap * (n - 1)) / n)
-        col = sec.accent or self.pal["accent"]
+        pad = 2
+        bw = max(24.0, (x1 - x0 - 2 * pad - gap * (n - 1)) / n)
+        col = self.pal["accent"]
         for i, sub in enumerate(subs):
-            bx0 = x0 + i * (bw + gap)
+            bx0 = x0 + pad + i * (bw + gap)
             bx1 = bx0 + bw
-            self.draw_pill(
-                bx0,
-                y0,
-                bx1,
-                y1,
-                sub.label or sub.title,
-                i == self.active_subpage_idx,
-                col,
-                "subpage",
-                sub.title,
+            active = (i == self.active_subpage_idx)
+            if active:
+                c.create_rectangle(bx0, y0 + 2, bx1, y1 - 2, fill=self.pal["panel_hi"], outline=self.pal["border_hi"], width=1)
+                c.create_rectangle(bx0 + 4, y1 - 4, bx1 - 4, y1 - 2, fill=col, outline="")
+            fsz = max(8, min(12, int((y1 - y0) * 0.35)))
+            c.create_text(
+                (bx0 + bx1) * 0.5,
+                (y0 + y1) * 0.5,
+                text=sub.label or sub.title,
+                fill=self.pal["text"] if active else self.pal["dim"],
+                font=self.fit_font(sub.label or sub.title, max(8, bw - 8), fsz, bold=active),
             )
+            self.add_hitbox(bx0, y0, bx1, y1, "subpage", sub.title)
 
     def _draw_active_bar(self, x0, y0, y1, active_enc, accent):
-        """Subtle 3px left accent strip showing a control is bound to a physical knob."""
+        """Subtle 2px left strip showing a control is bound to a physical knob."""
         if not active_enc:
             return
         self.widget_canvas.create_rectangle(
-            x0 + 1, y0 + 2, x0 + 4, y1 - 2, fill=accent, outline=""
+            x0 + 1, y0 + 4, x0 + 3, y1 - 4, fill=accent, outline=""
         )
 
     def _default_norm(self, zctrl):
@@ -1098,22 +1126,22 @@ class ZynthianTouchWidget(zynthian_widget_base.zynthian_widget_base):
             x0, y0, x1, y1, fill=self.pal["panel"], outline=self.pal["border"], width=1
         )
         self._draw_active_bar(x0, y0, y1, enc_idx is not None, accent)
-        pad = 10
+        pad = 12
         h = max(36.0, y1 - y0)
-        track_h = max(14.0, min(22.0, h * 0.26))
-        block_h = 22.0 + 10.0 + track_h
+        track_h = max(8.0, min(12.0, h * 0.16))
+        block_h = 24.0 + 12.0 + track_h
         top = y0 + max(8.0, (h - block_h) * 0.5)
         text_y = top + 10.0
 
-        val_w = max(52, min(120, (x1 - x0) * 0.40))
+        val_w = max(56, min(125, (x1 - x0) * 0.42))
         lbl_w = max(24, (x1 - pad - val_w) - (x0 + pad))
-        val_fsz = 13 if h >= 80 else 11
-        lbl_fsz = 12 if h >= 80 else 11
+        val_fsz = 14 if h >= 80 else 12
+        lbl_fsz = 11 if h >= 80 else 10
         c.create_text(
             x0 + pad,
             text_y,
             text=lbl,
-            fill=self.pal["text"],
+            fill=self.pal["text_sub"],
             anchor="w",
             font=self.fit_font(lbl, lbl_w, lbl_fsz, bold=True),
         )
@@ -1121,15 +1149,15 @@ class ZynthianTouchWidget(zynthian_widget_base.zynthian_widget_base):
             x1 - pad,
             text_y,
             text=val_txt,
-            fill=accent,
+            fill=self.pal["text"],
             anchor="e",
             font=self.fit_font(val_txt, val_w, val_fsz, bold=True),
         )
 
         tx0 = x0 + pad
         tx1 = x1 - pad
-        ty0 = top + 28.0
-        ty1 = min(y1 - 8.0, ty0 + track_h)
+        ty0 = top + 30.0
+        ty1 = min(y1 - 10.0, ty0 + track_h)
         c.create_rectangle(
             tx0, ty0, tx1, ty1, fill=self.pal["track"], outline=self.pal["border"], width=1
         )
@@ -1139,7 +1167,10 @@ class ZynthianTouchWidget(zynthian_widget_base.zynthian_widget_base):
         dnorm = self._default_norm(zctrl)
         if dnorm is not None:
             dx = tx0 + (tx1 - tx0) * dnorm
-            c.create_line(dx, ty0 - 2, dx, ty1 + 2, fill=self.pal["dim"], width=1)
+            c.create_line(dx, ty0 - 3, dx, ty1 + 3, fill=self.pal["dim"], width=1)
+        # Precision thumb cap
+        thumb_x = max(tx0 + 2, min(tx1 - 2, fx1))
+        c.create_rectangle(thumb_x - 2, ty0 - 3, thumb_x + 2, ty1 + 3, fill=self.pal["text"], outline="")
 
         self.add_hitbox(
             x0,
@@ -1174,22 +1205,22 @@ class ZynthianTouchWidget(zynthian_widget_base.zynthian_widget_base):
             x0, y0, x1, y1, fill=self.pal["panel"], outline=self.pal["border"], width=1
         )
         self._draw_active_bar(x0, y0, y1, enc_idx is not None, accent)
-        pad = 10
+        pad = 12
         h = max(36.0, y1 - y0)
-        track_h = max(14.0, min(22.0, h * 0.26))
-        block_h = 22.0 + 10.0 + track_h
+        track_h = max(8.0, min(12.0, h * 0.16))
+        block_h = 24.0 + 12.0 + track_h
         top = y0 + max(8.0, (h - block_h) * 0.5)
         text_y = top + 10.0
 
-        val_w = max(56, min(120, (x1 - x0) * 0.42))
+        val_w = max(56, min(125, (x1 - x0) * 0.42))
         lbl_w = max(24, (x1 - pad - val_w) - (x0 + pad))
-        val_fsz = 13 if h >= 80 else 11
-        lbl_fsz = 12 if h >= 80 else 11
+        val_fsz = 14 if h >= 80 else 12
+        lbl_fsz = 11 if h >= 80 else 10
         c.create_text(
             x0 + pad,
             text_y,
             text=lbl,
-            fill=self.pal["text"],
+            fill=self.pal["text_sub"],
             anchor="w",
             font=self.fit_font(lbl, lbl_w, lbl_fsz, bold=True),
         )
@@ -1197,15 +1228,15 @@ class ZynthianTouchWidget(zynthian_widget_base.zynthian_widget_base):
             x1 - pad,
             text_y,
             text=val_txt,
-            fill=accent,
+            fill=self.pal["text"],
             anchor="e",
             font=self.fit_font(val_txt, val_w, val_fsz, bold=True),
         )
 
         tx0 = x0 + pad
         tx1 = x1 - pad
-        ty0 = top + 28.0
-        ty1 = min(y1 - 8.0, ty0 + track_h)
+        ty0 = top + 30.0
+        ty1 = min(y1 - 10.0, ty0 + track_h)
         c.create_rectangle(
             tx0, ty0, tx1, ty1, fill=self.pal["track"], outline=self.pal["border"], width=1
         )
@@ -1214,7 +1245,9 @@ class ZynthianTouchWidget(zynthian_widget_base.zynthian_widget_base):
         fx0, fx1 = (cx, vx) if vx >= cx else (vx, cx)
         if fx1 - fx0 > 1:
             c.create_rectangle(fx0, ty0, fx1, ty1, fill=accent, outline="")
-        c.create_line(cx, ty0 - 3, cx, ty1 + 3, fill=self.pal["text"], width=2)
+        c.create_line(cx, ty0 - 4, cx, ty1 + 4, fill=self.pal["dim"], width=1)
+        thumb_x = max(tx0 + 2, min(tx1 - 2, vx))
+        c.create_rectangle(thumb_x - 2, ty0 - 3, thumb_x + 2, ty1 + 3, fill=self.pal["text"], outline="")
 
         self.add_hitbox(
             x0,
@@ -1237,7 +1270,7 @@ class ZynthianTouchWidget(zynthian_widget_base.zynthian_widget_base):
         enc_idx=None,
         fmt=None,
     ):
-        """Vertical touch fader (drag + double-tap reset)."""
+        """Precision vertical hardware fader with scale ticks and thumb cap."""
         c = self.widget_canvas
         accent = accent or self.pal["accent"]
         lbl = label if label is not None else getattr(zctrl, "short_name", None) or getattr(zctrl, "name", "")
@@ -1251,34 +1284,45 @@ class ZynthianTouchWidget(zynthian_widget_base.zynthian_widget_base):
             x1,
             y1,
             fill=self.pal["panel"],
-            outline=accent if active else self.pal["border"],
-            width=2 if active else 1,
+            outline=self.pal["border_hi"] if active else self.pal["border"],
+            width=1,
         )
+        if active:
+            c.create_rectangle(x0 + 2, y0 + 1, x1 - 2, y0 + 3, fill=accent, outline="")
         cx = (x0 + x1) * 0.5
-        inner_w = max(16, x1 - x0 - 8)
+        inner_w = max(16, x1 - x0 - 6)
         c.create_text(
             cx,
-            y0 + 12,
+            y0 + 13,
             text=lbl,
-            fill=accent if active else self.pal["text"],
+            fill=self.pal["text"] if active else self.pal["text_sub"],
             font=self.fit_font(lbl, inner_w, 10, bold=True),
         )
-        ty0 = y0 + 24
-        ty1 = y1 - 24
-        tx0 = x0 + max(8, (x1 - x0) * 0.22)
-        tx1 = x1 - max(8, (x1 - x0) * 0.22)
+        ty0 = y0 + 26
+        ty1 = y1 - 26
+        slot_w = max(8.0, min(14.0, (x1 - x0) * 0.30))
+        tx0 = cx - slot_w * 0.5
+        tx1 = cx + slot_w * 0.5
+        # Subtle scale ticks beside the fader slot
+        for frac in (0.25, 0.5, 0.75):
+            gy = ty1 - (ty1 - ty0) * frac
+            c.create_line(tx0 - 4, gy, tx0 - 1, gy, fill=self.pal["grid"], width=1)
+            c.create_line(tx1 + 1, gy, tx1 + 4, gy, fill=self.pal["grid"], width=1)
         c.create_rectangle(
             tx0, ty0, tx1, ty1, fill=self.pal["track"], outline=self.pal["border"], width=1
         )
         fy0 = ty1 - (ty1 - ty0) * norm
         if ty1 > fy0 + 1:
-            c.create_rectangle(tx0, fy0, tx1, ty1, fill=accent, outline="")
+            c.create_rectangle(tx0 + 1, fy0, tx1 - 1, ty1 - 1, fill=accent, outline="")
+        # Horizontal thumb cap
+        cap_y = max(ty0 + 2, min(ty1 - 2, fy0))
+        c.create_rectangle(tx0 - 4, cap_y - 2, tx1 + 4, cap_y + 2, fill=self.pal["text"], outline="")
         c.create_text(
             cx,
-            y1 - 11,
+            y1 - 12,
             text=val_txt,
-            fill=accent,
-            font=self.fit_font(val_txt, inner_w, 10, bold=True),
+            fill=self.pal["text"] if active else self.pal["text_sub"],
+            font=self.fit_font(val_txt, inner_w, 10, bold=active),
         )
 
         self.add_hitbox(
@@ -1291,12 +1335,12 @@ class ZynthianTouchWidget(zynthian_widget_base.zynthian_widget_base):
         )
 
     def draw_toggle(self, x0, y0, x1, y1, zctrl, label=None, accent=None, enc_idx=None):
-        """Boolean touch toggle card with centered switch and LED status indicator."""
+        """Hardware-style pill switch card (calm surface + sliding toggle switch)."""
         c = self.widget_canvas
         accent = accent or self.pal["accent"]
         lbl = label if label is not None else getattr(zctrl, "short_name", None) or getattr(zctrl, "name", "")
         is_on = zctrl_norm(zctrl) >= 0.5
-        val_txt = format_zctrl_value(zctrl) or ("ON" if is_on else "OFF")
+        val_txt = (format_zctrl_value(zctrl) or ("ON" if is_on else "OFF")).upper()
 
         c.create_rectangle(
             x0,
@@ -1304,39 +1348,49 @@ class ZynthianTouchWidget(zynthian_widget_base.zynthian_widget_base):
             x1,
             y1,
             fill=self.pal["panel_hi"] if is_on else self.pal["panel"],
-            outline=accent if is_on else self.pal["border"],
-            width=2 if is_on else 1,
+            outline=self.pal["border_hi"] if is_on else self.pal["border"],
+            width=1,
         )
         self._draw_active_bar(x0, y0, y1, enc_idx is not None, accent)
-        pad = 10
+        pad = 12
         h = max(44.0, y1 - y0)
-        btn_h = max(30.0, min(42.0, h * 0.42))
-        block_h = 20.0 + 10.0 + btn_h
+        sw_w, sw_h = 54.0, 26.0
+        block_h = 20.0 + 12.0 + sw_h
         top = y0 + max(8.0, (h - block_h) * 0.5)
 
         c.create_text(
             x0 + pad,
             top + 10.0,
             text=lbl,
-            fill=self.pal["text"],
+            fill=self.pal["text_sub"],
             anchor="w",
-            font=self.fit_font(lbl, max(20, x1 - x0 - 2 * pad - 18), 12 if h >= 80 else 11, bold=True),
-        )
-        # LED status dot top-right of block
-        lr = 5
-        lx = x1 - pad - lr
-        ly = top + 10.0
-        c.create_oval(
-            lx - lr, ly - lr, lx + lr, ly + lr,
-            fill=accent if is_on else self.pal["track"],
-            outline=accent if is_on else self.pal["border"],
-            width=1,
+            font=self.fit_font(lbl, max(20, x1 - x0 - 2 * pad), 11, bold=True),
         )
 
-        by0 = top + 28.0
-        by1 = min(y1 - 8.0, by0 + btn_h)
-        self.draw_pill(
-            x0 + pad, by0, x1 - pad, by1, val_txt.upper(), is_on, accent, None, None
+        sy0 = top + 28.0
+        sy1 = min(y1 - 8.0, sy0 + sw_h)
+        sx0 = x0 + pad
+        sx1 = sx0 + sw_w
+        c.create_rectangle(
+            sx0, sy0, sx1, sy1,
+            fill=accent if is_on else self.pal["track"],
+            outline=accent if is_on else self.pal["border_hi"],
+            width=1,
+        )
+        knob_w = (sw_w - 6.0) * 0.48
+        kx0 = (sx1 - 3.0 - knob_w) if is_on else (sx0 + 3.0)
+        c.create_rectangle(
+            kx0, sy0 + 3.0, kx0 + knob_w, sy1 - 3.0,
+            fill=self.pal["text"] if is_on else self.pal["dim"],
+            outline="",
+        )
+        c.create_text(
+            sx1 + 12.0,
+            (sy0 + sy1) * 0.5,
+            text=val_txt,
+            fill=self.pal["text"] if is_on else self.pal["dim"],
+            anchor="w",
+            font=self.fit_font(val_txt, max(24, x1 - sx1 - 20), 13, bold=True),
         )
         self.add_hitbox(x0, y0, x1, y1, "toggle", {"zctrl": zctrl})
 
@@ -1546,18 +1600,20 @@ class ZynthianTouchWidget(zynthian_widget_base.zynthian_widget_base):
             bx0 = x0 + pad + i * (bw + gap)
             bx1 = bx0 + bw
             sel = i == cur_idx
-            fill = accent if sel else self.pal["track"]
-            outline = accent if sel else self.pal["border"]
-            fg = "#0d0e12" if sel else self.pal["text"]
-            c.create_rectangle(bx0, by0, bx1, by1, fill=fill, outline=outline, width=2 if sel else 1)
+            fill = self.pal["panel_hi"] if sel else self.pal["track"]
+            outline = self.pal["border_hi"] if sel else self.pal["border"]
+            fg = accent if sel else self.pal["dim"]
+            c.create_rectangle(bx0, by0, bx1, by1, fill=fill, outline=outline, width=1)
+            if sel:
+                c.create_rectangle(bx0 + 3, by1 - 3, bx1 - 3, by1, fill=accent, outline="")
             wkind = wave_kinds[i] if (wave_kinds and i < len(wave_kinds)) else self._infer_wave_kind(opt)
-            icon_h = max(12.0, (by1 - by0) * 0.52)
+            icon_h = max(12.0, (by1 - by0) * 0.50)
             self._draw_wave_icon(bx0 + 6, by0 + 5, bx1 - 6, by0 + 5 + icon_h, wkind, fg)
             c.create_text(
                 (bx0 + bx1) * 0.5,
-                by1 - 9,
+                by1 - 10,
                 text=str(opt),
-                fill=fg,
+                fill=self.pal["text"] if sel else self.pal["dim"],
                 font=self.fit_font(str(opt), max(12, bw - 4), 8, bold=sel),
             )
             self.add_hitbox(bx0, by0, bx1, by1, "enum_set", {"zctrl": zctrl, "index": i})
@@ -1618,7 +1674,10 @@ class ZynthianTouchWidget(zynthian_widget_base.zynthian_widget_base):
             # Map magnitude [0..~3.5] to vertical [0..1]
             db_norm = max(0.0, min(1.0, 0.58 * min(1.0, mag) + 0.42 * max(0.0, min(1.0, (mag - 1.0) / 3.0))))
             pts.extend([gx0 + t * gw, gy1 - db_norm * gh])
-        c.create_line(*pts, fill=accent, width=3)
+        # Soft translucent-style fill under the filter curve
+        fill_poly = [gx0, gy1] + pts + [gx1, gy1]
+        c.create_polygon(*fill_poly, fill=mix_hex(accent, self.pal["track"], 0.80), outline="")
+        c.create_line(*pts, fill=accent, width=2.5)
 
         r_dot = 9
         px = (x0 + r_dot) + max(1.0, (x1 - x0) - 2 * r_dot) * nx
