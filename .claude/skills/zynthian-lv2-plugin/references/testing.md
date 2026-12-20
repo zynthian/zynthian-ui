@@ -76,6 +76,9 @@ assertions with `h.fail()` / `h.warn()`; `h.log` has the calls to `zyngui`, `zyn
 that must call `zyngui.chain_control`). A FAIL ending in "not in the fake processor/engine" means the widget uses an
 attribute the fake lacks: add it in a fixture.
 
+Worked example: `scripts/fixtures/pianoteq/` (the real engine page builder on recorded parameter lists, for the
+Pianoteq widget; the run command is in its docstring). Copy it as the starting point for another engine widget.
+
 Limits: Tk geometry is approximated (text width = 0.6 × size per character), so it doesn't judge layout or looks:
 `shot` on the device does. PIL/`ImageTk`, OpenGL and real fonts aren't faked.
 
