@@ -21,6 +21,7 @@
 #
 # ******************************************************************************
 
+import math
 import re
 import tkinter
 import tkinter.font as tkfont
@@ -37,9 +38,14 @@ from zyngui import zynthian_widget_base
 #   Tapping a tab selects that division's chain. The dots count the stops drawn in each division.
 # - The stops of the current division, one row per "Stops (n)" control screen, so a row is what the 4 knobs
 #   control. The row of the current screen is marked. Tapping a stop draws it in or out.
-#   Swell divisions show the swell pedal: drag it to open or close the swell box.
+#   Swell divisions show a 4th row with the swell controls (swell box, tremulant frequency & amplitude), one line
+#   each, legend at left and horizontal bar at right: drag the bars to change the value.
 #   When the 4 knobs aren't in a column (V4 layout), a corner mark on the tiles of the current row shows the
 #   knob of each stop.
+# - The "Audio" control screens of the division's audio section show the spatial model of the division instead (see draw_map): where each
+#   division sounds around the listener and how much direct sound, reflections and reverb it sends, with a bar
+#   per controller. Drag on the map to move the current division around the listener.
+#   Tapping the current division's tab switches between the stops and the spatial model.
 # - Drawn stops are ivory, as on a console. Labels are engraved as usual: flue stops black, reeds red,
 #   couplers and tremulant blue.
 
@@ -64,6 +70,14 @@ class zynthian_widget_aeolus(zynthian_widget_base.zynthian_widget_base):
         "coupler": ("#1f3d73", "#c4d3f2"),
     }
 
+    REVERB_FILL = "#5a4632"     # Room fill with the reverb send at maximum
+
+    # Bar legends: controller => label
+    BAR_LABELS = {"Swell": "Swell", "Trem Freq": "Trem Freq", "Trem Amp": "Trem Amp."}
+
+    # Controllers of an aeolus audio section, as zynthian names them
+    SPACE_CTRLS = ("Azimuth", "Width", "Direct", "Reflect", "Reverb")
+
     REEDS = ("Oboe", "Krumhorn", "Trumpet", "Fagott", "Trombone", "Bombarde")
     FRACTIONS = {"1/3": "⅓", "2/3": "⅔", "3/5": "⅗"}
 
@@ -82,15 +96,19 @@ class zynthian_widget_aeolus(zynthian_widget_base.zynthian_widget_base):
         self.layout_key = None      # (width, height, divisions, current division) of the drawn layout
         self.stops = []             # [(zctrl, face, shadow, name, pitch, kind)] of the current division
         self.stop_states = []       # Drawn (True) / pushed in (False), as drawn
-        self.row_items = []         # [(marker, number)] per stops row
+        self.row_items = []         # [(screen index, marker, number)] per row of controllers
         self.row_marks = []         # [[knob corner mark]] per stops row (V4 layout)
         self.stop_marks = []        # Knob corner mark of each stop, or None
         self.cur_row = None
         self.tab_dots = {}          # processor => dots text item
         self.dots_counts = {}
-        self.swell = None           # (zctrl, fill item, top, bottom) for swell divisions
-        self.swell_value = None
-        self.swell_drag = False
+        self.bars = []              # [(zctrl, fill item, left, right)] of the swell controls row
+        self.bar_values = []        # Value of each bar, as drawn
+        self.bar_drag = None        # Index of the bar being dragged
+        self.bar_legends = []       # [(screen index, legend item)]
+        self.space_values = None    # Spatial controller values of all divisions, as drawn
+        self.map_geometry = None    # (center x, center y, size) of the spatial map
+        self.map_drag = False
 
     # --------------------------------------------------------------------------
     # Stop names
@@ -145,6 +163,14 @@ class zynthian_widget_aeolus(zynthian_widget_base.zynthian_widget_base):
         screens = processor.engine.instrument[processor.division]["ctrl_screens"]
         return [names for title, names in screens if title.startswith("Stops")]
 
+    def get_swell_row(self, processor):
+        """Controller names of the 'Swell' control screen, empty if the division has no swell"""
+        screens = processor.engine.instrument[processor.division]["ctrl_screens"]
+        for title, names in screens:
+            if title == "Swell":
+                return names
+        return []
+
     # --------------------------------------------------------------------------
     # Drawing
     # --------------------------------------------------------------------------
@@ -169,8 +195,30 @@ class zynthian_widget_aeolus(zynthian_widget_base.zynthian_widget_base):
                 return font
             size -= 1
 
+    def is_space_screen(self, title):
+        """True for the division's audio section screens, not for the global audio screen (first chain only)"""
+        return title.startswith("Audio") and any(zctrl.symbol in self.SPACE_CTRLS
+                                                 for zctrl in self.processor.ctrl_screens_dict[title])
+
+    def get_view(self):
+        """'space' for the division's audio section screens, 'stops' for the rest"""
+        screens = list(self.processor.ctrl_screens_dict)
+        index = self.processor.current_screen_index
+        if 0 <= index < len(screens) and self.is_space_screen(screens[index]):
+            return "space"
+        return "stops"
+
     def get_layout_key(self):
-        return (self.width, self.height, tuple(p.id for p in self.tab_procs), self.processor.id)
+        return (self.width, self.height, tuple(p.id for p in self.tab_procs), self.processor.id, self.get_view())
+
+    def draw_row_marker(self, screen_index, x0, y0, x1, y1, text, font, pad):
+        """A thick bar with the row number over it. Tapping it selects its control page: the knobs drive that row"""
+        canvas = self.widget_canvas
+        tag = f"row:{screen_index}"
+        marker = self.round_rect(x0, y0, x1, y1, max(3, pad), width=0, fill=self.WOOD, tags=tag)
+        number = canvas.create_text((x0 + x1) / 2, (y0 + y1) / 2, text=text, font=font, fill=self.ROW_TX, tags=tag)
+        self.row_items.append((screen_index, marker, number))
+        self.row_marks.append([])
 
     def draw(self):
         canvas = self.widget_canvas
@@ -183,8 +231,13 @@ class zynthian_widget_aeolus(zynthian_widget_base.zynthian_widget_base):
         self.cur_row = None
         self.tab_dots = {}
         self.dots_counts = {}
-        self.swell = None
-        self.swell_value = None
+        self.bars = []
+        self.bar_values = []
+        self.bar_drag = None
+        self.bar_legends = []
+        self.space_values = None
+        self.map_geometry = None
+        self.map_drag = False
 
         w, h = self.width, self.height
         fs = zynthian_gui_config.font_size
@@ -215,14 +268,16 @@ class zynthian_widget_aeolus(zynthian_widget_base.zynthian_widget_base):
             self.tab_dots[proc] = canvas.create_text(x0 + 6, -int(0.2 * fs), anchor=tkinter.NW, text="", font=dots_font,
                                                      fill=self.IVORY if cur else self.TAB_TX, tags=tag)
 
-        # Swell pedal, only in the swell divisions
-        swell_zctrl = self.processor.controllers_dict.get("Swell")
-        swell_w = int(1.8 * fs) if swell_zctrl else 0
+        if self.get_view() == "space":
+            self.draw_space(tab_h)
+            return
 
-        # Stops: one row per control screen, always sized for 4 rows so the tiles don't change between divisions
+        # Stops: one row per control screen, always sized for 4 rows so the tiles don't change between divisions.
+        # Swell divisions add a row with the swell controls, after the stops, as its control screen.
         rows = self.get_stop_rows(self.processor)
+        bar_names = [name for name in self.get_swell_row(self.processor) if name in self.processor.controllers_dict]
         gx0, gy0 = int(1.6 * fs), tab_h + int(0.6 * fs)
-        gx1, gy1 = w - int(0.6 * fs) - swell_w, h - int(0.5 * fs)
+        gx1, gy1 = w - int(0.6 * fs), h - int(0.5 * fs)
         row_h = (gy1 - gy0) / 4
         col_w = (gx1 - gx0) / 4
         pad = max(3, int(0.3 * fs))
@@ -253,23 +308,19 @@ class zynthian_widget_aeolus(zynthian_widget_base.zynthian_widget_base):
         coupler_font = tkfont.Font(family=self.SERIF, size=name_font.cget("size"), slant="italic", weight="bold")
         pitch_font = tkfont.Font(family=self.SERIF, size=-int(0.85 * abs(name_font.cget("size"))), weight="bold")
 
-        row_font = (zynthian_gui_config.font_family, -int(0.7 * fs))
         number_font = tkfont.Font(family=self.SERIF, size=-int(0.9 * fs), weight="bold")
-        for r, row in enumerate(rows):
+        for r in range(len(rows) + (1 if bar_names else 0)):
             y0 = gy0 + r * row_h
-            # A thick bar, with the row number over it
-            marker = self.round_rect(pad, y0 + pad, gx0 - 1, y0 + row_h - pad, max(3, pad), width=0,
-                                     fill=self.WOOD)
-            number = canvas.create_text((pad + gx0 - 1) / 2, y0 + row_h / 2, text=str(r + 1),
-                                        font=number_font, fill=self.ROW_TX)
-
-            # Tapping the row number selects its control page: the knobs drive that row
-            canvas.addtag_withtag(f"row:{r}", marker)
-            canvas.addtag_withtag(f"row:{r}", number)
-
-            self.row_items.append((marker, number))
-            self.row_marks.append([])
-            for c, name in enumerate(row):
+            self.draw_row_marker(r, pad, y0 + pad, gx0 - 1, y0 + row_h - pad, str(r + 1), number_font, pad)
+            if r == len(rows):
+                bx0, by0, bx1, by1 = gx0 + pad, y0 + pad, gx1 - pad, y0 + row_h - pad
+                line_h = (by1 - by0 - pad) / len(bar_names)
+                labels = [self.BAR_LABELS.get(name, name) for name in bar_names]
+                font = self.fit_font(self.SERIF, min(name_size, int(0.75 * line_h)), "roman", labels, (bx1 - bx0) / 3)
+                self.draw_bars(r, bar_names, bx0, by0, bx1, pad, radius, font, max(map(font.measure, labels)),
+                               line_h)
+                continue
+            for c, name in enumerate(rows[r]):
                 zctrl = self.processor.controllers_dict.get(name)
                 if zctrl is None:
                     continue
@@ -309,16 +360,226 @@ class zynthian_widget_aeolus(zynthian_widget_base.zynthian_widget_base):
                 self.stop_marks.append(mark)
                 self.stop_states.append(None)
 
-        if swell_zctrl:
-            sx0, sx1 = w - swell_w, w - int(0.6 * fs)
-            sy0, sy1 = gy0 + pad, gy1 - int(1.4 * fs)
-            # The touch area is wider than the gauge
-            canvas.create_rectangle(sx0 - pad, sy0 - pad, w, sy1 + pad, width=0, fill=self.WOOD, tags="swell")
-            self.round_rect(sx0, sy0, sx1, sy1, 4, fill=self.SHADOW, outline=self.OFF_EDGE, tags="swell")
-            fill = canvas.create_rectangle(sx0 + 2, sy1 - 2, sx1 - 2, sy1 - 2, width=0,
-                                           fill=self.LABEL_COLORS["flue"][1], tags="swell")
-            canvas.create_text((sx0 + sx1) / 2, gy1 - 0.6 * fs, text="Sw", font=row_font, fill=self.TAB_TX)
-            self.swell = (swell_zctrl, fill, sy0 + 2, sy1 - 2)
+    def draw_bars(self, screen_index, names, x0, y0, x1, pad, radius, font, label_w, line_h):
+        """A tile with a line per controller, its legend at left and a horizontal bar at right.
+        Controllers with a symmetric range (Azimuth) fill the bar from its center."""
+        canvas = self.widget_canvas
+        self.round_rect(x0, y0, x1, y0 + len(names) * line_h + pad, radius, fill=self.OFF_FACE, outline=self.OFF_EDGE)
+        bx0, bx1 = x0 + 4 * pad + label_w, x1 - 2 * pad
+        bar_h = max(6, min(int(0.6 * line_h), int(0.8 * zynthian_gui_config.font_size)))
+        for i, name in enumerate(names):
+            zctrl = self.processor.controllers_dict[name]
+            tag = f"bar:{len(self.bars)}"
+            ly0 = y0 + pad / 2 + i * line_h
+            cy = ly0 + line_h / 2
+            # The whole line is the touch area
+            canvas.create_rectangle(x0 + pad, ly0, x1 - pad, ly0 + line_h, width=0, fill=self.OFF_FACE, tags=tag)
+            legend = canvas.create_text(x0 + 2 * pad, cy, text=self.BAR_LABELS.get(name, name), font=font,
+                                        fill=self.ROW_TX, anchor=tkinter.W, tags=tag)
+            self.bar_legends.append((screen_index, legend))
+            by0, by1 = cy - bar_h / 2, cy + bar_h / 2
+            self.round_rect(bx0, by0, bx1, by1, min(4, bar_h // 2), fill=self.SHADOW, outline=self.OFF_EDGE, tags=tag)
+            left, right = bx0 + 2, bx1 - 2
+            if zctrl.value_min == -zctrl.value_max:
+                zero = (left + right) / 2
+                canvas.create_line(zero, by0 - 2, zero, by1 + 2, fill=self.ROW_TX, tags=tag)
+            else:
+                zero = left
+            fill = canvas.create_rectangle(zero, by0 + 2, zero, by1 - 2, width=0, fill=self.IVORY, tags=tag)
+            self.bars.append((zctrl, fill, left, right, zero))
+            self.bar_values.append(None)
+
+    # --------------------------------------------------------------------------
+    # Spatial model
+    # --------------------------------------------------------------------------
+    #
+    # Aeolus renders each audio section (one per division in the default instrument) in Ambisonics B-format:
+    # - The division's pipes are spread over 4 channels, panned in a stereo front: Width spreads them up to
+    #   about 41 degrees to each side.
+    # - Azimuth rotates the whole section (direct sound and reflections) around the listener: 0 is the front,
+    #   +-0.5 the back, positive to the right.
+    # - Direct, Reflect and Reverb are the levels of the direct sound, of the early reflections (diffuse, about
+    #   60 degrees to each side of the source) and of the send to the global reverb.
+    # The map is the church seen from above, with the listener at the center facing up: each division is an arc
+    # of 4 pipes on its own ring (the rings only separate the divisions: aeolus has no distance).
+    # The current division shows its direct sound ray, its reflections near the walls, and fills the room with
+    # its reverb.
+
+    @staticmethod
+    def pan_angle(width, spread):
+        """Angle (degrees) of a channel panned by aeolus with this width (Asection::process), spread 0.45 or 0.25"""
+        g = spread * width
+        s = 0.5 + g * (1 - g)
+        d = g - 0.5
+        return math.degrees(math.atan2(s + d, s - d))
+
+    @staticmethod
+    def mix(c0, c1, t):
+        """Color between c0 (t=0) and c1 (t=1)"""
+        t = min(1.0, max(0.0, t))
+        a = [int(c0[i:i + 2], 16) for i in (1, 3, 5)]
+        b = [int(c1[i:i + 2], 16) for i in (1, 3, 5)]
+        return "#" + "".join(f"{round(x + (y - x) * t):02x}" for x, y in zip(a, b))
+
+    @staticmethod
+    def rel(zctrl):
+        return (zctrl.value - zctrl.value_min) / (zctrl.value_max - zctrl.value_min)
+
+    def get_audio_screens(self):
+        """[(screen index, controller names)] of the division's audio sections screens ('Audio (1)', 'Audio (2)')"""
+        index = list(self.processor.ctrl_screens_dict)
+        screens = []
+        for title, names in self.processor.engine.instrument[self.processor.division]["ctrl_screens"]:
+            names = [name for name in names if name in self.SPACE_CTRLS and name in self.processor.controllers_dict]
+            if title.startswith("Audio") and names and title in index:
+                screens.append((index.index(title), names))
+        return screens
+
+    def draw_space(self, tab_h):
+        canvas = self.widget_canvas
+        w, h = self.width, self.height
+        fs = zynthian_gui_config.font_size
+        pad = max(3, int(0.3 * fs))
+        radius = max(4, int(0.5 * fs))
+        gy0, gy1 = tab_h + int(0.6 * fs), h - int(0.5 * fs)
+
+        # Map, a square at left
+        size = min(gy1 - gy0, int(0.58 * w))
+        cx, cy = pad + size / 2, (gy0 + gy1) / 2
+        canvas.create_rectangle(pad, cy - size / 2, pad + size, cy + size / 2, width=0, fill=self.WOOD, tags="map")
+        self.map_geometry = (cx, cy, size)
+
+        # Controllers at right, one tile per control screen, with its row marker
+        screens = self.get_audio_screens()
+        if not screens:
+            return
+        px0, px1 = pad + size + 2 * pad, w - int(0.6 * fs)
+        mw = int(1.6 * fs)
+        nlines = sum(len(names) for _, names in screens)
+        line_h = (gy1 - gy0 - 2 * pad * len(screens)) / nlines
+        labels = [self.BAR_LABELS.get(name, name) for _, names in screens for name in names]
+        font = self.fit_font(self.SERIF, min(int(1.1 * fs), int(0.6 * line_h)), "roman", labels,
+                             (px1 - px0 - mw) / 2.5)
+        label_w = max(map(font.measure, labels))
+        number_font = tkfont.Font(family=self.SERIF, size=-int(0.9 * fs), weight="bold")
+        y = gy0
+        for n, (screen_index, names) in enumerate(screens):
+            th = len(names) * line_h + pad
+            self.draw_row_marker(screen_index, px0, y, px0 + mw - pad, y + th, str(n + 1), number_font, pad)
+            self.draw_bars(screen_index, names, px0 + mw, y, px1, pad, radius, font, label_w, line_h)
+            y += th + pad
+
+    def get_space_values(self):
+        values = []
+        for proc in self.tab_procs:
+            for name in self.SPACE_CTRLS:
+                zctrl = proc.controllers_dict.get(name)
+                values.append(zctrl.value if zctrl else None)
+        return tuple(values)
+
+    def update_space(self):
+        if not self.map_geometry:
+            return
+        values = self.get_space_values()
+        if values != self.space_values:
+            self.space_values = values
+            self.draw_map()
+
+    def draw_map(self):
+        canvas = self.widget_canvas
+        canvas.delete("dyn")
+        cx, cy, size = self.map_geometry
+        tags = ("dyn", "map")
+
+        def point(theta, r):
+            """Map point at theta degrees clockwise from the front (up), at distance r from the listener"""
+            a = math.radians(theta)
+            return cx + r * math.sin(a), cy - r * math.cos(a)
+
+        def arc(r, theta0, theta1, **kwargs):
+            # Tk arcs: degrees counterclockwise from the right
+            return canvas.create_arc(cx - r, cy - r, cx + r, cy + r, start=90 - theta1, extent=theta1 - theta0,
+                                     style=tkinter.ARC, tags=tags, **kwargs)
+
+        cur = self.processor
+        reflect = self.rel(cur.controllers_dict["Reflect"]) if "Reflect" in cur.controllers_dict else 0
+        reverb = self.rel(cur.controllers_dict["Reverb"]) if "Reverb" in cur.controllers_dict else 0
+
+        # The room: its fill is the reverb send, its walls the reflections
+        half = 0.47 * size
+        self.round_rect(cx - half, cy - half, cx + half, cy + half, max(4, int(0.04 * size)), tags=tags,
+                        fill=self.mix(self.WOOD, self.REVERB_FILL, reverb),
+                        outline=self.mix(self.OFF_EDGE, self.IVORY_EDGE, reflect), width=2)
+
+        # Divisions, the current one at last (on top)
+        procs = [p for p in self.tab_procs if p != cur] + [cur]
+        label_font = tkfont.Font(family=self.TAB_SERIF, size=-max(9, int(0.06 * size)), weight="bold")
+        for proc in procs:
+            zaz = proc.controllers_dict.get("Azimuth")
+            zwidth = proc.controllers_dict.get("Width")
+            zdirect = proc.controllers_dict.get("Direct")
+            if not (zaz and zwidth and zdirect):
+                continue
+            is_cur = proc == cur
+            theta = 360 * zaz.value
+            direct = self.rel(zdirect)
+            outer = self.pan_angle(zwidth.value, 0.45)
+            inner = self.pan_angle(zwidth.value, 0.25)
+            r = size * (0.17 + 0.065 * min(proc.division, 3))
+
+            if is_cur:
+                # Reflections: 2 wave fronts near the walls, about 60 degrees to each side of the source
+                if reflect > 0:
+                    color = self.mix(self.WOOD, self.IVORY_EDGE, 0.25 + 0.75 * reflect)
+                    for rr, k in ((0.40, 1.0), (0.44, 0.6)):
+                        arc(rr * size, theta - 62, theta + 62, outline=self.mix(self.WOOD, color, k),
+                            width=max(1, round(1 + 5 * reflect * k)))
+                # Ring and direct sound ray
+                canvas.create_oval(cx - r, cy - r, cx + r, cy + r, outline=self.OFF_EDGE, dash=(2, 4), tags=tags)
+                x, y = point(theta, r)
+                x1, y1 = point(theta, 0.05 * size)
+                canvas.create_line(x, y, x1, y1, fill=self.mix(self.WOOD, self.IVORY, 0.3 + 0.7 * direct),
+                                   width=max(1, round(1 + 4 * direct)), dash=(6, 4), arrow=tkinter.LAST,
+                                   arrowshape=(8, 10, 4), tags=tags)
+                front = self.IVORY
+                pipe_color = self.mix(self.OFF_FACE, self.IVORY, 0.35 + 0.65 * direct)
+            else:
+                front = self.OFF_EDGE
+                pipe_color = self.mix(self.OFF_FACE, self.TAB_TX, 0.3 + 0.5 * direct)
+
+            # The division's front, from its left (t3) to its right (t0) channel, and its 4 pipes
+            if outer > 0.5:
+                arc(r, theta - outer, theta + outer, outline=front, width=3 if is_cur else 2)
+            pr = size * (0.012 + 0.014 * direct) * (1 if is_cur else 0.8)
+            for a in (-outer, -inner, inner, outer):
+                x, y = point(theta + a, r)
+                canvas.create_oval(x - pr, y - pr, x + pr, y + pr, fill=pipe_color,
+                                   outline=self.SHADOW, tags=tags)
+            # Division number, after the right end of the front
+            label = proc.engine.divisions[proc.division]
+            label = label.split()[0] if " " in label else label[0]
+            offset = math.degrees((pr + 0.7 * label_font.measure(label)) / r)
+            x, y = point(theta + outer + offset, r)
+            canvas.create_text(x, y, text=label, font=label_font, fill=self.IVORY if is_cur else self.TAB_TX,
+                               tags=tags)
+
+        # The listener, facing the front
+        hr = 0.035 * size
+        canvas.create_polygon(cx - 0.45 * hr, cy - 0.8 * hr, cx, cy - 1.6 * hr, cx + 0.45 * hr, cy - 0.8 * hr,
+                              fill=self.TAB_TX, outline="", tags=tags)
+        canvas.create_oval(cx - hr, cy - hr, cx + hr, cy + hr, fill=self.TAB_TX, outline=self.SHADOW, tags=tags)
+
+    def set_azimuth_from_xy(self, x, y):
+        zctrl = self.processor.controllers_dict.get("Azimuth")
+        if zctrl is None or not self.map_geometry:
+            return
+        cx, cy, size = self.map_geometry
+        if abs(x - cx) < 0.04 * size and abs(y - cy) < 0.04 * size:
+            return
+        theta = math.atan2(x - cx, cy - y) / (2 * math.pi)
+        zctrl.set_value(min(zctrl.value_max, max(zctrl.value_min, theta)))
+        self.update_bars()
+        self.update_space()
 
     def update_stops(self):
         canvas = self.widget_canvas
@@ -345,12 +606,14 @@ class zynthian_widget_aeolus(zynthian_widget_base.zynthian_widget_base):
         if row == self.cur_row:
             return
         canvas = self.widget_canvas
-        for r, (marker, number) in enumerate(self.row_items):
-            cur = r == row
+        for (screen_index, marker, number), marks in zip(self.row_items, self.row_marks):
+            cur = screen_index == row
             canvas.itemconfig(marker, fill=self.ROW_CUR if cur else self.WOOD)
             canvas.itemconfig(number, fill=self.WOOD if cur else self.ROW_TX)
-            for mark in self.row_marks[r]:
+            for mark in marks:
                 canvas.itemconfig(mark, state=tkinter.NORMAL if cur else tkinter.HIDDEN)
+        for screen_index, legend in self.bar_legends:
+            canvas.itemconfig(legend, fill=self.IVORY if screen_index == row else self.ROW_TX)
         self.cur_row = row
 
     def update_dots(self):
@@ -360,16 +623,14 @@ class zynthian_widget_aeolus(zynthian_widget_base.zynthian_widget_base):
                 self.dots_counts[proc] = count
                 self.widget_canvas.itemconfig(item, text="•" * count)
 
-    def update_swell(self):
-        if not self.swell:
-            return
-        zctrl, fill, top, bottom = self.swell
-        if zctrl.value == self.swell_value:
-            return
-        self.swell_value = zctrl.value
-        rel = (zctrl.value - zctrl.value_min) / (zctrl.value_max - zctrl.value_min)
-        x0, _, x1, _ = self.widget_canvas.coords(fill)
-        self.widget_canvas.coords(fill, x0, bottom - rel * (bottom - top), x1, bottom)
+    def update_bars(self):
+        for i, (zctrl, fill, left, right, zero) in enumerate(self.bars):
+            if zctrl.value == self.bar_values[i]:
+                continue
+            self.bar_values[i] = zctrl.value
+            x = left + self.rel(zctrl) * (right - left)
+            _, y0, _, y1 = self.widget_canvas.coords(fill)
+            self.widget_canvas.coords(fill, min(x, zero), y0, max(x, zero), y1)
 
     def refresh_gui(self):
         if self.processor is None or self.width < 10 or self.height < 10:
@@ -381,7 +642,8 @@ class zynthian_widget_aeolus(zynthian_widget_base.zynthian_widget_base):
         self.update_stops()
         self.update_row()
         self.update_dots()
-        self.update_swell()
+        self.update_bars()
+        self.update_space()
 
     # --------------------------------------------------------------------------
     # GUI events
@@ -404,19 +666,23 @@ class zynthian_widget_aeolus(zynthian_widget_base.zynthian_widget_base):
     def get_monitors(self):
         pass
 
-    def set_swell_from_y(self, y):
-        zctrl, fill, top, bottom = self.swell
-        rel = min(1.0, max(0.0, (bottom - y) / (bottom - top)))
+    def set_bar_from_x(self, i, x):
+        zctrl, fill, left, right, zero = self.bars[i]
+        rel = min(1.0, max(0.0, (x - left) / (right - left)))
         zctrl.set_value(zctrl.value_min + rel * (zctrl.value_max - zctrl.value_min))
-        self.update_swell()
+        self.update_bars()
 
     def on_press(self, event):
         canvas = self.widget_canvas
         for item in reversed(canvas.find_overlapping(event.x, event.y, event.x, event.y)):
             for tag in canvas.gettags(item):
-                if tag == "swell" and self.swell:
-                    self.swell_drag = True
-                    self.set_swell_from_y(event.y)
+                if tag == "map":
+                    self.map_drag = True
+                    self.set_azimuth_from_xy(event.x, event.y)
+                    return
+                if tag.startswith("bar:"):
+                    self.bar_drag = int(tag[4:])
+                    self.set_bar_from_x(self.bar_drag, event.x)
                     return
                 if tag.startswith("stop:"):
                     self.stops[int(tag[5:])][0].toggle()
@@ -427,12 +693,23 @@ class zynthian_widget_aeolus(zynthian_widget_base.zynthian_widget_base):
                     return
                 if tag.startswith("tab:"):
                     proc_id = int(tag[4:])
-                    if proc_id != self.processor.id:
+                    if proc_id == self.processor.id:
+                        self.toggle_view()
+                    else:
                         for proc in self.processor.engine.processors:
                             if proc.id == proc_id:
                                 self.zyngui.chain_control(proc.chain_id, proc)
                                 break
                     return
+
+    def toggle_view(self):
+        """Switch between the stops and the spatial model, selecting the first control page of the other one"""
+        screens = list(self.processor.ctrl_screens_dict)
+        want_space = self.get_view() != "space"
+        for i, title in enumerate(screens):
+            if self.is_space_screen(title) == want_space:
+                self.show_page(i)
+                return
 
     def show_page(self, screen_index):
         """Select a control page of this processor in the control view, so the knobs drive it"""
@@ -445,10 +722,13 @@ class zynthian_widget_aeolus(zynthian_widget_base.zynthian_widget_base):
                 return
 
     def on_motion(self, event):
-        if self.swell_drag and self.swell:
-            self.set_swell_from_y(event.y)
+        if self.bar_drag is not None:
+            self.set_bar_from_x(self.bar_drag, event.x)
+        elif self.map_drag:
+            self.set_azimuth_from_xy(event.x, event.y)
 
     def on_release(self, event):
-        self.swell_drag = False
+        self.bar_drag = None
+        self.map_drag = False
 
 # ------------------------------------------------------------------------------
