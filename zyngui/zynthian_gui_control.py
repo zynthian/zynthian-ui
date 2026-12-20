@@ -704,7 +704,22 @@ class zynthian_gui_control(zynthian_gui_selector):
     # CUIA => Pass CUIA to widget
     # --------------------------------------------------------------------------
 
+    def move_processor(self, step):
+        """Select the next (step 1) or previous (step -1) processor of the chain, stopping at the ends"""
+        curproc = self.get_current_processor()
+        if curproc not in self.processors:
+            return False
+        index = self.processors.index(curproc) + step
+        if 0 <= index < len(self.processors):
+            self.select_processor(self.processors[index])
+        return True
+
     def callable_ui_action(self, cuia, params=None):
+        # Long push of UP/DOWN (only for views that take short/bold pushes, see zynthian_gui): previous/next
+        # processor of the chain, whatever the widget
+        if cuia in ("ARROW_UP", "ARROW_DOWN", "arrow_up", "arrow_down") and params \
+                and str(params[0]).upper() == "L":
+            return self.move_processor(-1 if cuia.lower() == "arrow_up" else 1)
         if self.current_widget:
             logging.debug("CUIA '{}' => {}".format(cuia, params))
             # Try widget-defined specific cuia function

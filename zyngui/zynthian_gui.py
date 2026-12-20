@@ -3182,7 +3182,8 @@ class zynthian_gui:
         The push action is triggered when the switch is pressed and auto-repeats while it is held, so it can't
         tell a short from a bold push. A screen that needs them lists the CUIA in its short_bold_cuias attribute
         (a tuple of lower case names): the push action (and its auto-repeat) is bypassed, and the CUIA is called
-        when the switch is released, with the parameter "S" (short) or "B" (bold).
+        when the switch is released, with the parameter "S" (short), "B" (bold) or "L" (long). In the control
+        view UP/DOWN long push move across the processors of the chain (handled before the widget).
         """
         cuias = getattr(self.get_current_screen_obj(), "short_bold_cuias", None)
         return bool(cuias) and cuia.split(" ", 1)[0].lower() in cuias
@@ -3196,7 +3197,7 @@ class zynthian_gui:
         if push_cuia and self.screen_wants_short_bold(push_cuia):
             if t == "P":
                 return      # Not handled: it is done on release, without auto-repeat
-            if t in ("S", "B"):
+            if t in ("S", "B", "L"):
                 self.callable_ui_action_params(f"{push_cuia.split(' ', 1)[0]} {t}")
                 return True
 

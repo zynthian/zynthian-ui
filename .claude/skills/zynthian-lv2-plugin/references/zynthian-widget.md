@@ -128,7 +128,9 @@ A widget with more than one section (tabs, pages, views) navigates them with the
 | **bold** | **sections**: the next/previous section | the next/previous tab or page |
 
 A widget with a single section needs nothing. With two levels, short is the finer one and bold the coarser. LEFT/RIGHT
-are not used: zynthian keeps them for chain navigation.
+are not used: zynthian keeps them for chain navigation. The **long** push is reserved: while a widget takes short/bold
+pushes, UP/DOWN long move to the previous/next **processor of the chain** (stopping at the ends), handled by the
+control view before the widget, which only ever gets `"S"` and `"B"`. Don't use it for anything else.
 
 **The short push must carry on across sections.** After the **last** subsection of a section, a short DOWN goes to the
 **first** subsection of the **next** section; before the **first** one, a short UP goes to the **last** subsection of the
