@@ -180,3 +180,58 @@ def test_router_midi_inputs_are_fixed_and_others_kept(state_manager):
                                                                                          "MIDI-IN"]
     no_zmop = types.SimpleNamespace(chain_id=3, zmop_index=None)
     assert fix(no_zmop, ["ZynMidiRouter:ch1_out", "MIDI-IN"]) == ["MIDI-IN"]
+
+
+# ---------------------------------------------------------------------------
+# ZS3 restore option of the audio levels (ALSA mixer) processor: issue #1827
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def alsa_proc_id():
+    from zyngine.zynthian_state_manager import ALSA_ID
+    return ALSA_ID
+
+
+def alsa_restore(state_manager, zs3_id, alsa_proc_id):
+    return state_manager.zs3[zs3_id]["processors"].get(alsa_proc_id, {}).get("restore")
+
+
+def test_explicit_audio_levels_restore_survives_resaving(state_manager, alsa_proc_id):
+    """With the global setting OFF, an explicit ON override must not be lost when the ZS3 is saved again"""
+    if alsa_proc_id not in state_manager.chain_manager.processors:
+        pytest.skip("No audio levels processor")
+    state_manager.save_zs3("zs3-1", "test")
+    state_manager.zs3["zs3-1"]["processors"][alsa_proc_id]["restore"] = True
+    state_manager.save_zs3("zs3-1")
+    assert alsa_restore(state_manager, "zs3-1", alsa_proc_id) is True
+    state_manager.zs3["zs3-1"]["processors"][alsa_proc_id]["restore"] = False
+    state_manager.save_zs3("zs3-1")
+    assert alsa_restore(state_manager, "zs3-1", alsa_proc_id) is False
+
+
+def test_last_state_uses_the_audio_levels_option_of_the_last_zs3(state_manager, alsa_proc_id):
+    if alsa_proc_id not in state_manager.chain_manager.processors:
+        pytest.skip("No audio levels processor")
+    state_manager.save_zs3("zs3-1", "test")
+    state_manager.zs3["zs3-1"]["processors"][alsa_proc_id]["restore"] = False
+    state_manager.last_zs3_id = "zs3-1"
+    state_manager.save_zs3("zs3-0")
+    assert alsa_restore(state_manager, "zs3-0", alsa_proc_id) is False
+    # Last ZS3 without override => zs3-0 uses the global setting too
+    del state_manager.zs3["zs3-1"]["processors"][alsa_proc_id]["restore"]
+    state_manager.save_zs3("zs3-0")
+    assert alsa_restore(state_manager, "zs3-0", alsa_proc_id) is None
+    # Regular processors keep zs3-0's own options
+    state_manager.last_zs3_id = None
+    state_manager.zs3["zs3-0"]["processors"][alsa_proc_id]["restore"] = True
+    state_manager.save_zs3("zs3-0")
+    assert alsa_restore(state_manager, "zs3-0", alsa_proc_id) is True
+
+
+def test_is_global_proc_id(state_manager):
+    from zyngine.zynthian_state_manager import ALSA_ID, MAIN_MIXBUS_ID
+    assert state_manager.is_global_proc_id(ALSA_ID)
+    assert state_manager.is_global_proc_id(str(ALSA_ID))
+    assert not state_manager.is_global_proc_id(MAIN_MIXBUS_ID)
+    assert not state_manager.is_global_proc_id(1)
+    assert not state_manager.is_global_proc_id("bad")
