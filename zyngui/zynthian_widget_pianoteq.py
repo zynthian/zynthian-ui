@@ -117,6 +117,7 @@ class zynthian_widget_pianoteq(zynthian_widget_base.zynthian_widget_base):
         self.controls = []          # Drawn controls (see draw_control)
         self.panels = {}            # page index => (panel fill item, outline item)
         self.cur_index = None       # Page marked as current in the drawing
+        self.label_texts = {}       # Control name => text of its label (in 1 or 2 lines) in the panel being drawn
         self.drag = None            # Control being dragged
         self.last_tap = (None, 0.0)
 
@@ -188,6 +189,41 @@ class zynthian_widget_pianoteq(zynthian_widget_base.zynthian_widget_base):
             font = self.get_font(size, weight, family)
             if size <= 8 or all(font.measure(t) <= width for t in texts):
                 return font
+            size -= 1
+
+    @staticmethod
+    def wrap_label(text, font, width):
+        """The text in one line if it fits in width, else in two lines split at a space (the most even split that
+        fits), else None"""
+        if font.measure(text) <= width:
+            return text
+        words = text.split(" ")
+        best = None
+        for i in range(1, len(words)):
+            lines = (" ".join(words[:i]), " ".join(words[i:]))
+            w = max(font.measure(line) for line in lines)
+            if w <= width and (best is None or w < best[0]):
+                best = (w, "\n".join(lines))
+        return best[1] if best else None
+
+    def fit_labels(self, size, names, width, height):
+        """Biggest font (<= size) in which every name fits in width, in one line or in two when 2 lines fit in
+        height. Returns (font, {name: text})"""
+        size = int(size)
+        while True:
+            font = self.get_font(size)
+            texts = {}
+            for name in names:
+                text = self.wrap_label(name, font, width)
+                if text is not None and "\n" in text and 2 * font.metrics("linespace") > height:
+                    text = None
+                if text is None:
+                    break
+                texts[name] = text
+            else:
+                return font, texts
+            if size <= 8:
+                return font, {name: name for name in names}
             size -= 1
 
     @staticmethod
@@ -304,8 +340,9 @@ class zynthian_widget_pianoteq(zynthian_widget_base.zynthian_widget_base):
         # Label column as wide as the longest label, within limits
         names = [zctrl.name for zctrl in zctrls]
         inner_w = x1 - x0 - 3 * pad
-        font = self.fit_font(min(0.95 * fs, 0.42 * row_h), names, 0.42 * inner_w)
-        label_w = min(0.45 * inner_w, max(font.measure(name) for name in names) + pad) if names else 0.4 * inner_w
+        font, self.label_texts = self.fit_labels(min(0.95 * fs, 0.42 * row_h), names, 0.42 * inner_w, row_h - 2)
+        label_w = min(0.45 * inner_w, max(font.measure(line) for text in self.label_texts.values()
+                                          for line in text.split("\n")) + pad) if names else 0.4 * inner_w
         for r, zctrl in enumerate(zctrls[:4]):
             self.draw_control(page, zctrl, x0 + 1.5 * pad, ry0 + r * row_h, x1 - 1.5 * pad, ry0 + (r + 1) * row_h,
                               label_w, font)
@@ -328,7 +365,8 @@ class zynthian_widget_pianoteq(zynthian_widget_base.zynthian_widget_base):
         kind = self.get_kind(zctrl)
         cy = (y0 + y1) / 2
         ctl = {"zctrl": zctrl, "kind": kind, "page": page["index"], "last": None, "box": (x0, y0, x1, y1)}
-        ctl["label"] = canvas.create_text(x0, cy, text=zctrl.name, font=font, fill=sk["ptx"], anchor=tkinter.W)
+        ctl["label"] = canvas.create_text(x0, cy, text=self.label_texts.get(zctrl.name, zctrl.name), font=font,
+                                          fill=sk["ptx"], anchor=tkinter.W, justify=tkinter.LEFT)
         right = x1
         gx0 = x0 + label_w
         if kind == "slider":
