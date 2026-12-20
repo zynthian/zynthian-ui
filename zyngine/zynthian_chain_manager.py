@@ -1756,6 +1756,7 @@ class zynthian_chain_manager:
     # ----------------------------------------------------------------------------
 
     def pack_midi_bind_key(self, cc, chan, zmip, chain_id):
+        chan = min(chan, 255)
         return (chain_id << 24) | (zmip << 16) | (chan << 8) | cc
 
     def unpack_midi_bind_key(self, key):

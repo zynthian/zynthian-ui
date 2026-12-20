@@ -575,12 +575,15 @@ class zynthian_gui_controller(tkinter.Canvas):
                     mode = ""
                 match bind_type:
                     case 2: # global
-                        self.plot_midi_bind(f"{mode}{automate}{chan + 1}#{cc}", zynthian_gui_config.color_ml)
+                        if chan < 16:
+                            self.plot_midi_bind(f"{mode}{automate}{chan + 1}#{cc}", zynthian_gui_config.color_ml)
+                        else:
+                            self.plot_midi_bind(f"{mode}{automate}{cc}", zynthian_gui_config.color_ml)
                     case 1: #chain
                         if chan < 16:
                             self.plot_midi_bind(f"{mode}{automate}{chan + 1}#{cc}", zynthian_gui_config.color_hl)
                         else:
-                            self.plot_midi_bind(f"{mode}{automate}{cc}")
+                            self.plot_midi_bind(f"{mode}{automate}{cc}", zynthian_gui_config.color_hl)
                     case _:
                         self.plot_midi_bind(automate)
             else:
