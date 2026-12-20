@@ -60,7 +60,8 @@ Lifecycle and hooks (base class and `zyngui/zynthian_gui_control.py`):
 | `show()` / `hide()` | Shown/hidden | `self.shown` |
 | `zynpot_cb(i, dval)` | Knob turned | Return True to consume it (otherwise the knob moves its controller) |
 | `switch(i, t)` | Switch pushed (`t`: S/B/L) | Return True to consume |
-| `cuia_<name>(params)` | Any CUIA while the widget is current | Return True to consume (e.g. `cuia_arrow_up`) |
+| `cuia_<name>(params)` | Any CUIA while the widget is current | Return True to consume. UP/DOWN: see "UP/DOWN navigation" below |
+| `short_bold_cuias` | Class attribute or property (tuple) | `("arrow_up", "arrow_down")`: UP/DOWN arrive on release as short/bold pushes |
 | `update_wsleds(leds)` | V5 LED refresh | Optional |
 | `hide_on_select_mode()` | Select mode | Return False to keep it visible while browsing pages |
 
@@ -108,9 +109,95 @@ Sizes are for the 800×480 display; scale them with `zynthian_gui_config.display
   digits above; 0.1 dB).
 - **Readable at arm's length**: text ≥ ~11 px high on 800×480, high contrast (zynthian colours), nothing important
   in colour alone (a meter in the warning zone also changes shape or shows the value).
+- **Long labels wrap in two lines, they don't shrink the font.** Sizing the font so the longest label fits on one line
+  makes the whole panel tiny when one name is long ("Reverb Early Reflections"). Fit each label in one line, else in
+  two lines split at a space (most even split), and take the biggest font in which all of them fit: two lines only
+  when the row is tall enough for them, and the shrinking font only as the last resort. See `wrap_label()` /
+  `fit_labels()` in `zyngui/zynthian_widget_pianoteq.py`. Check the smallest layouts (V4 480×320 and 320×240) too.
 - **The knobs are the precise input**: touch is for choosing and coarse moves; anything that needs fine control
   must also be reachable from the knobs (next section).
 - Half-height widgets (see Height) leave the page list visible: often enough for simple widgets.
+
+## UP/DOWN navigation: short = subsection, bold = section (the default, required)
+
+A widget with more than one section (tabs, pages, views) navigates them with the **UP/DOWN** keys the zynthian way:
+
+| Push | Moves between | Example |
+|---|---|---|
+| **short** | **subsections**: the next/previous item, carrying on into the adjacent section at its ends | the next panel/group of the page, the next control page of the tab |
+| **bold** | **sections**: the next/previous section | the next/previous tab or page |
+
+A widget with a single section needs nothing. With two levels, short is the finer one and bold the coarser. LEFT/RIGHT
+are not used: zynthian keeps them for chain navigation.
+
+**The short push must carry on across sections.** After the **last** subsection of a section, a short DOWN goes to the
+**first** subsection of the **next** section; before the **first** one, a short UP goes to the **last** subsection of the
+**previous** section. So short pushes alone walk through the whole widget, in the order it is drawn, like the default
+page navigation does (it is the same as stepping through the control pages). **Don't rotate inside the current
+section** (the last subsection must not jump back to the first one). At the very first/last subsection of the widget
+a short push does nothing (no wrap): this is what `zynthian_widget_pianoteq.py` and the KR-106 widget do. The bold
+push is the shortcut: it jumps to the first subsection of the adjacent section.
+
+**Don't build this from the default push action.** The arrows are wired as *push* actions: they fire when the button
+is pressed, before it's known whether the push will be short or bold, and they auto-repeat while held. A widget that
+needs both must take the push action over, which means waiting for the release and giving up auto-repeat. zynthian
+does it for you when the widget lists the CUIAs in `short_bold_cuias`:
+
+```python
+class zynthian_widget_foo(zynthian_widget_base.zynthian_widget_base):
+
+    # UP/DOWN reach the widget on release, as cuia_arrow_up(["S"]) / (["B"]): no push action, no auto-repeat
+    short_bold_cuias = ("arrow_up", "arrow_down")
+
+    def arrow(self, step, params):
+        if params and str(params[0]).upper() == "B":
+            return self.move_section(step)      # bold: first subsection of the adjacent section
+        # short (or None: a keyboard arrow, which has no bold): next/previous subsection, carrying on into the
+        # adjacent section after the last/before the first one, and stopping at the ends of the widget
+        subs = self.subsections(self.section)
+        pos = self.subsection + step
+        if 0 <= pos < len(subs):
+            return self.select_subsection(pos)
+        if 0 <= self.section + step < len(self.sections):
+            self.move_section(step)
+            if step < 0:                        # going up: the last subsection of the previous section
+                self.select_subsection(len(self.subsections(self.section)) - 1)
+        return True
+
+    def cuia_arrow_up(self, params=None):
+        return self.arrow(-1, params)
+
+    def cuia_arrow_down(self, params=None):
+        return self.arrow(1, params)
+```
+
+- Keep the CUIA names in lower case. Return True when the push was used, **False to let zynthian do its default**
+  (the next/previous control page). A widget that has no subsections just returns False for the short push: the
+  default moves one control page and the widget follows (see the next section).
+- **Keep the control view's page in sync**: a move that changes the page the knobs drive calls `show_page()` (next
+  section). Moving to a new section selects its **first** subsection.
+- **At the ends of the widget** the short push stops (no wrap). The bold push may wrap (the KR-106 widget does) or
+  stop (Pianoteq does): say which in the help page.
+- If the widget sometimes shows something else (native controller pages, a dialog, MIDI learn), make
+  `short_bold_cuias` a property that returns `()` then, so the default push and auto-repeat come back:
+
+  ```python
+  @property
+  def short_bold_cuias(self):
+      return ("arrow_up", "arrow_down") if self.custom_panel_visible() else ()
+  ```
+- **Don't emulate it**: no double tap, no timers, no "second press within N ms", no hold detection, no rolling back
+  a provisional move. A widget that needs one of these is missing `short_bold_cuias`.
+- The touch targets (tabs, panels) do the same moves, so the three inputs agree: tap a tab = bold to that section,
+  tap a panel = short to that subsection.
+- Mention it in the help page: "UP/DOWN: short = next group (carries on into the next page), bold = next page".
+
+Examples: `zynthian_widget_pianoteq.py` (tabs = sections, control pages = subsections), the KR-106 widget (pages =
+sections, encoder groups = subsections).
+Test: `widget_check.py` calls the handlers with `None`, `["S"]` and `["B"]` and fails when a widget handles the
+arrows without `short_bold_cuias`. On the device, UP/DOWN need the wiring to have the arrows as push actions (V5)
+or short/bold actions (Z2); `zynctl.py ZYNSWITCH:<n>,P wait:450 ZYNSWITCH:<n>,R` is a bold push (the arrows are
+switches 17 (UP) and 21 (DOWN) on V5: `CUSTOM_SWITCH_<k>` is switch `k+3`).
 
 ## Encoders and widget in sync, both ways
 

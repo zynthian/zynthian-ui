@@ -60,8 +60,9 @@ references already answer.
 5. **DSP**: the algorithm, in words first; then formulas/pseudocode for the tricky parts. RT-safety rules apply.
 6. **State & presets** (only if needed): non-parameter state (files, tables), factory presets.
 7. **Zynthian widget**: what it shows (from 4.), full or half height (soft rule 4), layout, whether it reacts to
-   knobs/switches itself, colours from the zynthian theme. Pages with envelope/filter designations show zynthian's
-   built-in widget instead of this one.
+   knobs/switches itself, colours from the zynthian theme, and how its sections/subsections are navigated (with
+   more than one section: UP/DOWN short = subsection, bold = section, see Rules). Pages with envelope/filter
+   designations show zynthian's built-in widget instead of this one.
 8. **Native X11 GUI** (Cairo): layout, size, controls, meters. It's shown on the VNC display; can be simpler than
    or richer than the widget, decide with the user.
 9. **Help page**: what the user needs to know, written as a plain HTML fragment.
@@ -203,6 +204,10 @@ fit, point out the rule and the trade-off once, then follow the user's decision 
   `sampleRateChanged()`; smooth parameter changes that would click.
 - **The plugin must work without any UI**: zynthian runs jalv headless (invalid `DISPLAY`); the native GUI only
   appears on the VNC display. Never rely on the GUI to compute anything.
+- **Widgets with sections navigate them with UP/DOWN: short push = next/previous subsection (carrying on into the adjacent
+  section after the last/before the first one, no wrap), bold push = next/previous section.** It is the zynthian way and the default: don't invent other schemes (double tap, hold, timers, extra
+  buttons). Implement it with `short_bold_cuias = ("arrow_up", "arrow_down")` and `cuia_arrow_up/down(params)`, where
+  `params[0]` is `"S"` or `"B"` (`references/zynthian-widget.md`, "UP/DOWN navigation"). `widget_check.py` enforces it.
 - **Zero idle cost** in the widget: create Tk canvas items once, update coords/text only when a value changed, no
   threads, no polling of your own (the UI already calls `refresh_gui()` every ~32 ms while visible).
 - **Symbols are API**: port symbols are used by zynthian presets, snapshots, MIDI learn and the widget. Settle them
