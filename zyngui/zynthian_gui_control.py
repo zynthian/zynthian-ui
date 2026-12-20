@@ -719,6 +719,11 @@ class zynthian_gui_control(zynthian_gui_selector):
                     return cuia_func(params)
         return False
 
+    @property
+    def short_bold_cuias(self):
+        """CUIAs of the push switches that the current widget wants as short/bold pushes (see zynthian_gui)"""
+        return getattr(self.current_widget, "short_bold_cuias", ())
+
     def get_alt_mode(self):
         return self.alt_mode
 

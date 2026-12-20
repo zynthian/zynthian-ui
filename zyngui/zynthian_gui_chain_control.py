@@ -322,6 +322,11 @@ class zynthian_gui_chain_control(zynthian_gui_base):
                 return True
         return self.subscreen.cuia_v5_zynpot_switch(params)
 
+    @property
+    def short_bold_cuias(self):
+        """CUIAs of the push switches that the current view wants as short/bold pushes (see zynthian_gui)"""
+        return getattr(self.subscreen, "short_bold_cuias", ())
+
     def cuia_arrow_up(self, params=None):
         self.subscreen.arrow_up()
         return True

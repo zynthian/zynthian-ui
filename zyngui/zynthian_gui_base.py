@@ -42,6 +42,9 @@ class zynthian_gui_base(tkinter.Frame):
 
     ui_dir = os.environ.get('ZYNTHIAN_UI_DIR', "/zynthian/zynthian-ui")
 
+    # CUIAs (lower case) of the push switches this screen wants as short/bold pushes: see zynthian_gui.screen_wants_short_bold
+    short_bold_cuias = ()
+
     def __init__(self, parent=None, topbar=None):
         if parent:
             self.parent = parent

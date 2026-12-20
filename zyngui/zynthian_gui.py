@@ -3176,10 +3176,29 @@ class zynthian_gui:
     # Zynswitch Event Management
     # -------------------------------------------------------------------
 
+    def screen_wants_short_bold(self, cuia):
+        """True if the current screen wants the short and bold pushes of the switches whose push action is cuia
+
+        The push action is triggered when the switch is pressed and auto-repeats while it is held, so it can't
+        tell a short from a bold push. A screen that needs them lists the CUIA in its short_bold_cuias attribute
+        (a tuple of lower case names): the push action (and its auto-repeat) is bypassed, and the CUIA is called
+        when the switch is released, with the parameter "S" (short) or "B" (bold).
+        """
+        cuias = getattr(self.get_current_screen_obj(), "short_bold_cuias", None)
+        return bool(cuias) and cuia.split(" ", 1)[0].lower() in cuias
+
     def custom_switch_ui_action(self, i, t):
         action_config = zynthian_gui_config.custom_switch_ui_actions[i]
         if not action_config:
             return
+
+        push_cuia = action_config.get("P")
+        if push_cuia and self.screen_wants_short_bold(push_cuia):
+            if t == "P":
+                return      # Not handled: it is done on release, without auto-repeat
+            if t in ("S", "B"):
+                self.callable_ui_action_params(f"{push_cuia.split(' ', 1)[0]} {t}")
+                return True
 
         if t == "S" and self.check_current_screen_switch(action_config):
             cuia = action_config['B']

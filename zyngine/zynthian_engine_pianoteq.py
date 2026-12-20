@@ -133,7 +133,7 @@ pt_ctrl_map = {
     "reverb_duration": ["RevDur", "Reverb Duration", "Reverb 1", 900, None, None],
     "reverb_mix": ["RevM", "Reverb Mix", "Reverb 1", 900, None, None],
     "room_dimensions": ["RevDim", "Room Dimensions", "Reverb 1", 900, None, None],
-    "reverb_pre-delay": ["RevDel", "Reverb Pre-delay", "Reverb 2", 899, None, None],
+    "reverb_pre_delay": ["RevDel", "Reverb Pre-delay", "Reverb 2", 899, None, None],
     "reverb_early_reflections": ["RevEarl", "Reverb Early Reflections", "Reverb 2", 899, None, None],
     "reverb_tone": ["RevTon", "Reverb Tone", "Reverb 2", 899, None, None],
 
@@ -174,6 +174,184 @@ pt_ctrl_map = {
     "effect_3_param_7": ["Eff[3].Param[7]", "FX3 Param7", "FX3-2", 849, None, None],
     "effect_3_param_8": ["Eff[3].Param[8]", "FX3 Param8", "FX3-2", 849, None, None]
 }
+
+
+# ------------------------------------------------------------------------------
+# Instruments: what is relevant for each of them in the UI (see zynthian_widget_pianoteq)
+# ------------------------------------------------------------------------------
+
+# Pedals of the 4 pedal slots of the native GUI, as each instrument has them by default
+PT_PEDAL_SETS = {
+    "piano": ("soft_pedal", "harmonic_pedal", "sostenuto_pedal", "sustain_pedal"),
+    "upright": ("soft_pedal", "celeste_pedal", "sostenuto_pedal", "sustain_pedal"),
+    "steingraeber": ("soft_pedal", "celeste_pedal", "mozart_rail", "sustain_pedal"),
+    "clavinet": ("lute_stop_pedal", "celeste_pedal", "harmonic_pedal", "sustain_pedal"),
+    "mallets": ("soft_pedal", "celeste_pedal", "lute_stop_pedal", "sustain_pedal"),
+    "strings": ("glissando_pedal", "pinch_harmonic_pedal", "lute_stop_pedal", "sustain_pedal"),
+    "harpsichord": ("soft_pedal", "lute_stop_pedal", "rattle_pedal", "sustain_pedal"),
+    "pianoforte": ("soft_pedal", "celeste_pedal", "rattle_pedal", "sustain_pedal"),
+    "besendorfer": ("soft_pedal", "rattle_pedal", "sostenuto_pedal", "sustain_pedal"),
+}
+
+# Instrument families: widget skin (the colors of the native GUI), pedals and extra controls ("mallet": mallet
+# bounce, "harpsichord": registers, "clavinet": pickups, "guitar": guitar mode)
+PT_INSTRUMENTS = {}
+for _skin, _pedals, _extras, _names in (
+    ("grand", "piano", (), (
+        "Grand Steinway D (New York)", "Grand Steinway D (Hamburg)", "Grand Steinway B", "Grand Shigeru Kawai SK-EX",
+        "Grand Bösendorfer 280VC", "Grand C. Bechstein DG", "Grand Ant. Petrof", "Grand Petrof Mistral",
+        "Grand Grotrian", "Grand Blüthner", "Grand YC5", "Grand K2")),
+    ("grand", "steingraeber", (), ("Grand Steingraeber",)),
+    ("grand", "upright", (), ("Upright U4",)),
+    ("tines", "piano", (), ("Vintage Tines MKII", "Vintage Tines MKI", "Vintage Reeds")),
+    ("hohner", "piano", (), ("Pianet N", "Pianet T", "Electra-Piano")),
+    ("hohner", "clavinet", ("clavinet",), ("Clavinet D6",)),
+    ("syngular", "piano", (), ("Syngular",)),
+    ("vibes", "mallets", ("mallet",), ("Vibraphone V-B", "Vibraphone V-M")),
+    ("wood", "mallets", ("mallet",), ("Celesta", "Glockenspiel", "Toy Piano", "Kalimba")),
+    ("marimba", "mallets", ("mallet",), ("Marimba", "Xylophone")),
+    ("steelpan", "mallets", ("mallet",), ("Steel Drum", "Spacedrum", "Hand Pan", "Tank Drum")),
+    ("guitar", "strings", ("guitar",), ("Classical Guitar",)),
+    ("harp", "strings", (), ("Concert Harp", "Celtic Harp", "Triple Harp")),
+    ("historical", "harpsichord", ("harpsichord",), (
+        "H. Ruckers II Harpsichord", "J. Salodiensis Virginal (1600)", "G. Giusti Harpsichord (1680)")),
+    ("historical", "pianoforte", (), ("J. Weimes Pianoforte (1808)",)),
+    ("historical", "besendorfer", (), ("I. Besendorfer (1829)",)),
+    ("historical", "piano", (), (
+        "Ph. Schmidt Square (1780)", "NY Steinway Square (1858)", "J. Dohnal (1795)", "S. Erard (1849)",
+        "J.B. Streicher (1852)", "J. Broadwood (1796)", "I. Pleyel (1835)", "J. Frenzel (1841)",
+        "C. Bechstein (1899)")),
+):
+    for _name in _names:
+        PT_INSTRUMENTS[_name] = (_skin, _pedals, _extras)
+
+# Same for instruments that aren't in the table (new ones), by Pianoteq's class of instruments
+PT_CLASSES = {
+    "Acoustic Piano": ("grand", "piano", ()),
+    "Electric Piano": ("tines", "piano", ()),
+    "Chromatic Percussion": ("vibes", "mallets", ("mallet",)),
+    "Steelpan": ("steelpan", "mallets", ("mallet",)),
+    "Guitar": ("guitar", "strings", ("guitar",)),
+    "Piano Predecessor": ("historical", "harpsichord", ()),
+    "Historical Piano": ("historical", "piano", ()),
+}
+PT_DEFAULT_INSTRUMENT = ("grand", "piano", ())
+
+# Pedals that act as such but are named differently in the native GUI
+PT_PEDAL_NAMES = {"lute_stop_pedal": "Buff Stop Pedal"}
+
+# Effects of the 3 effect slots. A slot's parameters are named "Eff <slot> <code><param>" by Pianoteq, according to
+# the effect it has loaded (and "Eff <slot> Param <n>" when it doesn't use them).
+# Effect code => (effect name, {parameter code: name}). The parameters are shown in the order of Pianoteq's.
+PT_FX_TYPES = {
+    "Del": ("Delay", {"Mix": "Mix", "Time": "Time", "Fb": "Feedback", "Tone": "Tone", "Pol": "+/-", "Ping": "Ping-pong"}),
+    "PEQ": ("EQ", {"1F": "Freq 1", "1G": "Gain 1", "1Q": "Q 1", "1T": "Shape 1",
+                   "2F": "Freq 2", "2G": "Gain 2", "2Q": "Q 2", "2T": "Shape 2"}),
+    "Trem": ("Tremolo", {"Rate": "Rate", "Dept": "Depth", "Mono": "Mono", "LfoSh": "Shape", "LfoSk": "Skew"}),
+    "Chor": ("Chorus", {"Mix": "Mix", "Rate": "Rate", "Dept": "Depth", "Spac": "Stereo"}),
+    "Wah": ("Wah", {"Mix": "Mix", "Pedal": "Wah", "Thr": "Sensitivity", "Rate": "Rate", "Dep": "Depth"}),
+    "Flan": ("Flanger", {"Mix": "Mix", "Del": "Delay", "Rate": "Rate", "Dept": "Depth", "Fb": "Feedback",
+                         "Spac": "Stereo"}),
+    "Pha": ("Phaser", {"Mix": "Mix", "Pedal": "Phasing", "Rate": "Rate", "Int": "Intensity", "Fb": "Feedback",
+                       "Spr": "Spread", "Stg": "Stages"}),
+    "Cb": ("Amp", {"Mix": "Mix", "TLow": "Bass", "TMed": "Mid", "TTrb": "Treble", "Drv": "Drive"}),
+}
+PT_FX_PARAM_RE = re.compile(r"^Eff (\d) (" + "|".join(PT_FX_TYPES) + r"|Fuzz|Comp)(.+)$")
+
+# Values as Pianoteq shows them: parameter => (unit, text of the value at 0, 1/16, 2/16 ... 1 of its range)
+# (sampled with Pianoteq's JSON-RPC API, as it doesn't tell how a normalized value is shown)
+PT_SCALES = {
+    "volume": ("dB", "Off -42.8 -26.5 -23.8 -21.0 -18.2 -15.5 -12.7 -10.0 -7.2 -4.5 -1.7 +1.0 +3.8 +6.5 +9.3 +12.0"),
+    "dynamics": ("dB", "1 7 13 20 26 32 38 44 50 57 63 69 75 81 88 94 100"),
+    "condition": ("", "0 0.12 0.25 0.38 0.50 0.62 0.75 0.88 1.00 2.12 3.25 4.38 5.50 6.62 7.75 8.88 10.00"),
+    "post_effect_gain": ("dB", "-12.0 -10.5 -9.0 -7.5 -6.0 -4.5 -3.0 -1.5 0 +1.5 +3.0 +4.5 +6.0 +7.5 +9.0 +10.5 +12.0"),
+    "diapason": ("Hz", "20.0 145.0 268.5 389.8 422.0 430.8 434.5 437.5 440.0 442.5 445.5 449.2 458.5 518.6 776.8 1817.5 3380.0"),
+    "pitch_bend": ("cents", "-4800 -4200 -3600 -3000 -2400 -1800 -1200 -600 0 +600 +1200 +1800 +2400 +3000 +3600 +4200 +4800"),
+    "aftertouch": ("", "0 0.06 0.12 0.19 0.25 0.31 0.38 0.44 0.50 0.56 0.62 0.69 0.75 0.81 0.88 0.94 1.00"),
+    "mute": ("", "0 0.06 0.12 0.19 0.25 0.31 0.38 0.44 0.50 0.56 0.62 0.69 0.75 0.81 0.88 0.94 1.00"),
+    "damper_noise": ("dB", "Off -48 -35 -26 -19 -14 -9 -4 0 +4 +7 +10 +13 +16 +19 +22 +24"),
+    "pedal_noise": ("dB", "Off -49 -36 -27 -20 -14 -9 -4 0 +4 +7 +11 +14 +17 +20 +22 +25"),
+    "key_release_noise": ("dB", "Off -49 -36 -27 -20 -14 -9 -4 0 +4 +7 +11 +14 +17 +20 +22 +25"),
+    "bounce_delay": ("ms", "50.00 50.03 50.38 51.75 55.16 61.94 73.72 92.36 120.00 159.03 212.08 281.98 371.84 484.94 624.81 795.18 1000.00"),
+    "bounce_sync_speed": ("", "16d 16 8d 8t 4 2d 2 1d 1t 1/2 1/4d 1/4 1/8d 1/8t 1/16 1/32d 1/32t"),
+    "bounce_velocity_sensitivity": ("%", "0 6 12 19 25 31 38 44 50 56 62 69 75 81 88 94 100"),
+    "bounce_delay_loss": ("%", "0 1 1 2 3 4 5 7 10 14 19 26 35 46 61 78 100"),
+    "bounce_velocity_loss": ("%", "0 1 2 3 5 8 11 15 20 26 33 41 50 61 72 86 100"),
+    "bounce_humanization": ("%", "0 6 12 19 25 31 38 44 50 56 62 69 75 81 88 94 100"),
+    "nfx_lfo_rate": ("Hz", "0 0.62 1.25 1.88 2.50 3.12 3.75 4.38 5.00 7.50 10.00 12.50 15.00 17.50 20.00 22.50 25.00"),
+    "nfx_lfo_shape": ("", "0 0.12 0.25 0.38 0.50 0.62 0.75 0.88 1.00 1.12 1.25 1.38 1.50 1.62 1.75 1.88 2.00"),
+    "nfx_lfo_skew": ("", "-1.00 -0.88 -0.75 -0.62 -0.50 -0.38 -0.25 -0.12 0 +0.12 +0.25 +0.38 +0.50 +0.62 +0.75 +0.88 +1.00"),
+    "nfx_lfo_phase": ("°", "0 22 45 68 90 112 135 158 180 202 225 248 270 292 315 338 360"),
+    "nfx_onset_duration": ("s", "0 0.31 0.62 0.94 1.25 1.56 1.88 2.19 2.50 2.81 3.12 3.44 3.75 4.06 4.38 4.69 5.00"),
+    "nfx_vibrato": ("cents", "0 2 3 5 6 8 9 11 12 14 16 19 22 30 53 77 100"),
+    "nfx_vibrato_offset": ("", "-1.00 -0.88 -0.75 -0.62 -0.50 -0.38 -0.25 -0.12 0 +0.12 +0.25 +0.38 +0.50 +0.62 +0.75 +0.88 +1.00"),
+    "nfx_tremolo_depth": ("dB", "0 0.08 0.40 1.03 2.00 3.36 5.13 7.33 10.00 13.15 16.79 20.95 25.64 30.87 36.67 43.04 50.00"),
+    "nfx_tremolo_phase": ("°", "0 22 45 68 90 112 135 158 180 202 225 248 270 292 315 338 360"),
+    "attack_envelope": ("", "0 0.0040 0.0156 0.0458 0.1080 0.2174 0.3905 0.6451 1.0000 1.4750 2.0908 2.8689 3.8317 5.0022 6.4041 8.0617 10.0000"),
+    "virtuosity": ("", "0 0.06 0.12 0.19 0.25 0.31 0.38 0.44 0.50 0.56 0.62 0.69 0.75 0.81 0.88 0.94 1.00"),
+    "guitar_legato": ("", "0 0 0 0 0 0 0 0 1.00 1.00 1.00 1.00 1.00 1.00 1.00 1.00 2.00"),
+    "guitar_body": ("", "0 0.06 0.12 0.19 0.25 0.31 0.38 0.44 0.50 0.56 0.62 0.69 0.75 0.81 0.88 0.94 1.00"),
+    "clavinet_low_mic": ("", "-1.00 -0.88 -0.75 -0.62 -0.50 -0.38 -0.25 -0.12 0 +0.12 +0.25 +0.38 +0.50 +0.62 +0.75 +0.88 +1.00"),
+    "clavinet_high_mic": ("", "-1.00 -0.88 -0.75 -0.62 -0.50 -0.38 -0.25 -0.12 0 +0.12 +0.25 +0.38 +0.50 +0.62 +0.75 +0.88 +1.00"),
+    "reverb_duration": ("s", "0 0.13 0.32 0.55 0.80 1.07 1.37 1.68 2.00 2.34 2.69 3.05 3.42 3.80 4.19 4.59 5.00"),
+    "reverb_mix": ("dB", "Off -43.8 -37.5 -31.2 -25.0 -18.8 -12.5 -6.2 0 +6.2 +12.5 +18.8 +25.0 +31.2 +37.5 +43.8 +50.0"),
+    "room_dimensions": ("m", "5.00 7.81 10.62 13.44 16.25 19.06 21.88 24.69 27.50 30.31 33.12 35.94 38.75 41.56 44.38 47.19 50.00"),
+    "reverb_pre_delay": ("s", "0 0.001 0.004 0.008 0.013 0.020 0.029 0.038 0.050 0.063 0.078 0.094 0.112 0.132 0.153 0.176 0.200"),
+    "reverb_early_reflections": ("dB", "-20.0 -17.5 -15.0 -12.5 -10.0 -7.5 -5.0 -2.5 0 +2.5 +5.0 +7.5 +10.0 +12.5 +15.0 +17.5 +20.0"),
+    "reverb_tone": ("", "-1.00 -0.88 -0.75 -0.62 -0.50 -0.38 -0.25 -0.12 0 +0.12 +0.25 +0.38 +0.50 +0.62 +0.75 +0.88 +1.00"),
+    "limiter_sharpness": ("", "0 0.12 0.25 0.38 0.50 0.62 0.75 0.88 1.00 1.12 1.25 1.38 1.50 1.62 1.75 1.88 2.00"),
+    "limiter_threshold": ("dB", "-25 -23 -22 -20 -19 -17 -16 -14 -12 -11 -9 -8 -6 -5 -3 -2 0"),
+    "limiter_gain": ("dB", "-30 -28 -26 -23 -21 -19 -16 -14 -12 -10 -8 -5 -3 -1 +2 +4 +6"),
+    "DelMix": ("%", "0 6 12 19 25 31 38 44 50 56 62 69 75 81 88 94 100"),
+    "DelTime": ("ms", "1 9 23 43 70 104 145 194 250 314 387 468 557 654 761 876 1000"),
+    "DelFb": ("%", "0 6 12 19 25 31 38 44 50 56 62 69 75 81 88 94 100"),
+    "DelTone": ("", "-1.00 -0.88 -0.75 -0.62 -0.50 -0.38 -0.25 -0.12 0 +0.12 +0.25 +0.38 +0.50 +0.62 +0.75 +0.88 +1.00"),
+    "DelPol": ("", "Off Off Off Off Off Off Off Off On On On On On On On On On"),
+    "DelPing": ("", "Off Off Off Off Off Off Off Off On On On On On On On On On"),
+    "PEQ1F": ("Hz", "40 59 88 131 194 288 427 633 939 1393 2067 3067 4551 6752 10017 14862 22050"),
+    "PEQ1G": ("dB", "-25.0 -21.9 -18.8 -15.6 -12.5 -9.4 -6.2 -3.1 0 +3.1 +6.2 +9.4 +12.5 +15.6 +18.8 +21.9 +25.0"),
+    "PEQ1Q": ("", "0.01 0.02 0.03 0.06 0.10 0.18 0.32 0.56 1.00 1.78 3.16 5.62 10.00 17.78 31.62 56.23 100.00"),
+    "PEQ1T": ("", "Peak Peak High_Pass High_Pass Peak Peak Low_Shelve Low_Shelve High_Shelve High_Shelve High_Shelve Band_Pass Band_Pass Notch Notch Tilt Tilt"),
+    "PEQ2F": ("Hz", "40 59 88 131 194 288 427 633 939 1393 2067 3067 4551 6752 10017 14862 22050"),
+    "PEQ2G": ("dB", "-25.0 -21.9 -18.8 -15.6 -12.5 -9.4 -6.2 -3.1 0 +3.1 +6.2 +9.4 +12.5 +15.6 +18.8 +21.9 +25.0"),
+    "PEQ2Q": ("", "0.01 0.02 0.03 0.06 0.10 0.18 0.32 0.56 1.00 1.78 3.16 5.62 10.00 17.78 31.62 56.23 100.00"),
+    "PEQ2T": ("", "Peak Peak High_Pass High_Pass Peak Peak Low_Shelve Low_Shelve High_Shelve High_Shelve High_Shelve Band_Pass Band_Pass Notch Notch Tilt Tilt"),
+    "TremRate": ("Hz", "0 0.02 0.11 0.40 1.02 2.11 3.86 6.42 10.00 14.78 20.97 28.78 38.43 50.14 64.15 80.69 100.00"),
+    "TremDept": ("dB", "0 0.08 0.40 1.03 2.00 3.36 5.13 7.33 10.00 13.15 16.79 20.95 25.64 30.87 36.67 43.04 50.00"),
+    "TremMono": ("", "Off Off Off Off Off Off Off Off On On On On On On On On On"),
+    "TremLfoSh": ("", "0 0.12 0.25 0.38 0.50 0.62 0.75 0.88 1.00 1.12 1.25 1.38 1.50 1.62 1.75 1.88 2.00"),
+    "TremLfoSk": ("%", "-100 -88 -75 -62 -50 -38 -25 -12 0 +12 +25 +38 +50 +62 +75 +88 +100"),
+    "ChorMix": ("%", "0 6 12 19 25 31 38 44 50 56 62 69 75 81 88 94 100"),
+    "ChorRate": ("Hz", "0.01 0.04 0.07 0.11 0.18 0.28 0.44 0.67 1.00 1.44 2.02 2.77 3.71 4.87 6.29 7.99 10.00"),
+    "ChorDept": ("%", "0 6 12 19 25 31 38 44 50 56 62 69 75 81 88 94 100"),
+    "ChorSpac": ("%", "0 6 12 19 25 31 38 44 50 56 62 69 75 81 88 94 100"),
+    "WahMix": ("%", "0 6 12 19 25 31 38 44 50 56 62 69 75 81 88 94 100"),
+    "WahPedal": ("", "0 0.06 0.12 0.19 0.25 0.31 0.38 0.44 0.50 0.56 0.62 0.69 0.75 0.81 0.88 0.94 1.00"),
+    "WahThr": ("dB", "-32.00 -30.00 -28.00 -26.00 -24.00 -22.00 -20.00 -18.00 -16.00 -14.00 -12.00 -10.00 -8.00 -6.00 -4.00 -2.00 Off"),
+    "WahRate": ("Hz", "Off 0.05 0.11 0.20 0.33 0.55 0.87 1.34 2.00 2.89 4.06 5.56 7.45 9.77 12.60 15.98 20.00"),
+    "WahDep": ("%", "0 6 12 19 25 31 38 44 50 56 62 69 75 81 88 94 100"),
+    "FlanMix": ("%", "0 6 12 19 25 31 38 44 50 56 62 69 75 81 88 94 100"),
+    "FlanDel": ("ms", "0 0.75 1.50 2.25 3.00 3.75 4.50 5.25 6.00 6.75 7.50 8.25 9.00 9.75 10.50 11.25 12.00"),
+    "FlanRate": ("Hz", "0.01 0.04 0.07 0.11 0.18 0.28 0.44 0.67 1.00 1.44 2.02 2.77 3.71 4.87 6.29 7.99 10.00"),
+    "FlanDept": ("%", "0 6 12 19 25 31 38 44 50 56 62 69 75 81 88 94 100"),
+    "FlanFb": ("%", "0 6 12 19 25 31 38 44 50 56 62 69 75 81 88 94 100"),
+    "FlanSpac": ("%", "0 6 12 19 25 31 38 44 50 56 62 69 75 81 88 94 100"),
+    "CbMix": ("%", "0 3 5 8 10 12 15 17 20 30 40 50 60 70 80 90 100"),
+    "CbTLow": ("", "-1.00 -0.88 -0.75 -0.62 -0.50 -0.38 -0.25 -0.12 0 +0.12 +0.25 +0.38 +0.50 +0.62 +0.75 +0.88 +1.00"),
+    "CbTMed": ("", "-1.00 -0.88 -0.75 -0.62 -0.50 -0.38 -0.25 -0.12 0 +0.12 +0.25 +0.38 +0.50 +0.62 +0.75 +0.88 +1.00"),
+    "CbTTrb": ("", "-1.00 -0.88 -0.75 -0.62 -0.50 -0.38 -0.25 -0.12 0 +0.12 +0.25 +0.38 +0.50 +0.62 +0.75 +0.88 +1.00"),
+    "CbDrv": ("dB", "-30.00 -26.25 -22.50 -18.75 -15.00 -11.25 -7.50 -3.75 0 +3.75 +7.50 +11.25 +15.00 +18.75 +22.50 +26.25 +30.00"),
+    "PhaMix": ("%", "0 6 12 19 25 31 38 44 50 56 62 69 75 81 88 94 100"),
+    "PhaPedal": ("", "0 0.06 0.12 0.19 0.25 0.31 0.38 0.44 0.50 0.56 0.62 0.69 0.75 0.81 0.88 0.94 1.00"),
+    "PhaRate": ("Hz", "0 0.05 0.11 0.20 0.33 0.55 0.87 1.34 2.00 2.89 4.06 5.56 7.45 9.77 12.60 15.98 20.00"),
+    "PhaInt": ("%", "0 6 12 19 25 31 38 44 50 56 62 69 75 81 88 94 100"),
+    "PhaFb": ("%", "0 6 12 19 25 31 38 44 50 56 62 69 75 81 88 94 100"),
+    "PhaSpr": ("", "0 0.06 0.12 0.19 0.25 0.31 0.38 0.44 0.50 0.56 0.62 0.69 0.75 0.81 0.88 0.94 1.00"),
+    "PhaStg": ("", "2.00 4.38 6.75 9.12 11.50 13.88 16.25 18.62 21.00 23.38 25.75 28.12 30.50 32.88 35.25 37.62 40.00"),
+    "mic_volume": ("dB", "Off -49.5 -39.0 -28.5 -18.0 -15.0 -12.0 -9.0 -6.0 -4.5 -3.0 -1.5 0 +1.5 +3.0 +4.5 +6.0"),
+    "mic_pan": ("", "-1.00 -0.88 -0.75 -0.62 -0.50 -0.38 -0.25 -0.12 0 +0.12 +0.25 +0.38 +0.50 +0.62 +0.75 +0.88 +1.00"),
+}
+PT_SCALES = {k: (v[0], [t.replace("_", " ") for t in v[1].split()]) for k, v in PT_SCALES.items()}
 
 
 # ------------------------------------------------------------------------------
@@ -563,6 +741,16 @@ class zynthian_engine_pianoteq(zynthian_engine):
         self.preset = ['', '', '', '']
         self.params = {}
 
+        # Widget: skin and tabs of control pages relevant for the loaded instrument (see zynthian_widget_pianoteq)
+        self.custom_gui_fpath = f"{self.ui_dir}/zyngui/zynthian_widget_pianoteq.py"
+        help_dir = os.environ.get('ZYNTHIAN_HELP_DIR', "/zynthian/zynthian-help")
+        self.custom_gui_help_fpath = f"{help_dir}/common/pianoteq.html"
+        self.ui_skin = PT_DEFAULT_INSTRUMENT[0]
+        self.ui_tabs = []
+        self.ui_version = 0
+        self.instrument_class = {}   # Pianoteq's class of each instrument
+        self.fx_keys = {}            # Effect parameters => key of their scale in PT_SCALES
+
         create_pianoteq_config()
         save_midi_mapping(f"{PIANOTEQ_MIDIMAPPINGS_DIR}/zynthian.ptm")
 
@@ -691,6 +879,7 @@ class zynthian_engine_pianoteq(zynthian_engine):
         result = self.rpc('getListOfPresets')
         if result and 'result' in result:
             for preset in result['result']:
+                self.instrument_class[preset['instr']] = preset['class']
                 if (group is None or preset['class'] == group) and [preset['instr'], preset['license_status'] == 'ok'] not in instruments:
                     instruments.append([preset['instr'], preset['license_status'] == 'ok'])
         return instruments
@@ -706,6 +895,7 @@ class zynthian_engine_pianoteq(zynthian_engine):
         param_list = list(pt_ctrl_map.keys())
         for param in result['result']:
             id = param['id'].lower().replace(" ", "_").replace(".", "").replace("[", "_").replace("]", "_")
+            id = id.replace("-", "_")
             if id[-1] == "_":
                 id = id[:-1]
             #logging.debug(f"PARAM {id} INFO =>\n {param}")
@@ -715,6 +905,7 @@ class zynthian_engine_pianoteq(zynthian_engine):
                 params[id] = {
                     #'name': param['name'],
                     'name': param_options[1],
+                    'rpc_name': param['name'],
                     'group': param_options[2],
                     'display_priority': 1000 * param_options[3] - index,
                     'value': param['normalized_value'],
@@ -841,10 +1032,12 @@ class zynthian_engine_pianoteq(zynthian_engine):
     def set_preset(self, processor, preset, preload=False):
         if self.load_preset(preset[0], preset[1]):
             self.preset = preset
+            # Controllers and pages for the instrument (it also gets the parameters)
             processor.refresh_controllers()
+            if processor.current_screen_index >= len(processor.ctrl_screens_dict):
+                processor.current_screen_index = 0
 
             # Set parameter values
-            self.params = self.get_params()
             for param in self.params:
                 processor.controllers_dict[param].set_value(self.params[param]['value'], False)
 
@@ -857,16 +1050,6 @@ class zynthian_engine_pianoteq(zynthian_engine):
                 else:
                     processor.controllers_dict['output_mode'].set_options(
                         {'labels': ['Stereophonic', 'Monophonic', 'Microphones', 'Binaural']})
-
-            # Update controller labels
-            for effect in range(1, 4):
-                for effect_param in range(1, 9):
-                    symbol = f'Effect[{effect}].Param[{effect_param}]'
-                    try:
-                        processor.controllers_dict[symbol].name = self.params[symbol]['name']
-                        processor.controllers_dict[symbol].short_name = self.params[symbol]['name']
-                    except:
-                        pass
 
             #logging.debug(f"CONTROLLERS => {processor.controllers_dict}")
             #logging.debug(f"SCREENS => {processor.ctrl_screens_dict}")
@@ -914,11 +1097,14 @@ class zynthian_engine_pianoteq(zynthian_engine):
             processor.controllers_dict = {}
 
         params = self.get_params()
+        self.params = params
         for param_id, param_options in params.items():
             options = {
                 'processor': processor,
                 'name': param_options["name"],
+                'short_name': param_options["name"],
                 'value': param_options["value"],
+                'value_default': param_options["value"],
                 'value_min': 0.0,
                 'value_max': 1.0,
                 'is_integer': False,
@@ -950,10 +1136,239 @@ class zynthian_engine_pianoteq(zynthian_engine):
                 zctrl = zynthian_controller(self, param_id, options)
                 processor.controllers_dict[param_id] = zctrl
 
-        # Regenerate CTRL screens
-        self.generate_ctrl_screens(processor.controllers_dict)
+        if self.get_custom_gui_allow():
+            # Only what is relevant for the instrument, as the widget shows it
+            self.build_ui(processor, params)
+        else:
+            # Regenerate CTRL screens
+            self.ui_tabs = []
+            self.ui_version += 1
+            self._ctrl_screens = []
+            self.generate_ctrl_screens(processor.controllers_dict)
 
         return processor.controllers_dict
+
+    # ---------------------------------------------------------------------------
+    # Instrument-specific UI: control pages and widget
+    # ---------------------------------------------------------------------------
+
+    def get_instrument_name(self):
+        """Name of the loaded instrument"""
+        if self.preset and self.preset[3]:
+            return self.preset[3]
+        try:
+            return self.get_info()['current_preset']['instrument']
+        except Exception:
+            return ""
+
+    def get_instrument_info(self, instrument):
+        """(skin, pedal set, extras) of an instrument"""
+        info = PT_INSTRUMENTS.get(instrument)
+        if info is None:
+            info = PT_CLASSES.get(self.instrument_class.get(instrument), PT_DEFAULT_INSTRUMENT)
+        return info
+
+    def get_fx_slots(self, params):
+        """Effects in the effect slots: [(slot, effect name, [(param id, name, scale key)])], for the used slots"""
+        slots = []
+        self.fx_keys = {}
+        for slot in range(1, 4):
+            effect = None
+            fx_params = []
+            for n in range(1, 9):
+                param_id = f"effect_{slot}_param_{n}"
+                try:
+                    m = PT_FX_PARAM_RE.match(params[param_id]['rpc_name'])
+                except KeyError:
+                    continue
+                if not m:
+                    continue     # Not used by the effect
+                code, pcode = m.group(2), m.group(3)
+                names = PT_FX_TYPES.get(code, (code, {}))
+                effect = names[0]
+                fx_params.append((param_id, names[1].get(pcode, pcode), code + pcode))
+                self.fx_keys[param_id] = code + pcode
+            if effect:
+                slots.append((slot, effect, fx_params))
+        return slots
+
+    def build_ui(self, processor, params):
+        """Create the control pages of the loaded instrument, grouped in tabs for the widget
+
+        Parameters that don't make sense for the instrument have no page: its pedals, the effects in its slots...
+        """
+        zctrls = processor.controllers_dict
+        instrument = self.get_instrument_name()
+        skin, pedal_set, extras = self.get_instrument_info(instrument)
+        tabs = []
+        screens = []
+        names = {}     # New names of controllers
+
+        def add_tab(title, pages):
+            tab_pages = []
+            for page_title, symbols, kind in pages:
+                symbols = [symbol for symbol in symbols if symbol in zctrls]
+                if symbols:
+                    tab_pages.append((page_title, kind))
+                    screens.append([page_title, symbols])
+            if tab_pages:
+                tabs.append((title, tab_pages))
+
+        # Main
+        pedals = [pedal for pedal in PT_PEDAL_SETS[pedal_set] if pedal in zctrls]
+        for pedal in pedals:
+            names[pedal] = PT_PEDAL_NAMES.get(pedal)
+        main = [("Main", ["volume", "dynamics", "condition", "diapason"], None)]
+        if "harpsichord" in extras:
+            names.update({"harpsichord_register_1": "Lower 8'", "harpsichord_register_2": "Upper 8'",
+                          "harpsichord_register_3": "4'"})
+            main.append(("Registers", ["harpsichord_register_1", "harpsichord_register_2", "harpsichord_register_3"],
+                         None))
+        if "clavinet" in extras:
+            names.update({"clavinet_low_mic": "Low pickup", "clavinet_high_mic": "High pickup"})
+            main.append(("Pickups", ["clavinet_low_mic", "clavinet_high_mic"], None))
+        if "guitar" in extras:
+            main.append(("Guitar", ["virtuosity", "fret", "guitar_legato", "guitar_easy_fingering"], None))
+        main.append(("Pedals", pedals, "pedals"))
+        main.append(("Settings", ["pitch_bend", "aftertouch", "reversed_sustain"], None))
+        add_tab("Main", main)
+
+        # Action (and mallet bounce)
+        action = ["mute", "key_release_noise", "pedal_noise"]
+        if "clavinet" in extras:
+            names["damper_noise"] = "Hammer stickiness"
+            action.append("damper_noise")
+        if "guitar" in extras:
+            names["pedal_noise"] = "Finger noises"
+        pages = [("Action", action, None)]
+        if "mallet" in extras:
+            pages.append(("Mallet Bounce", ["bounce_switch", "bounce_delay", "bounce_sync", "bounce_sync_speed"], None))
+            pages.append(("Bounce 2", ["bounce_velocity_sensitivity", "bounce_delay_loss", "bounce_velocity_loss",
+                                       "bounce_humanization"], None))
+        add_tab("Action", pages)
+
+        # Note effects
+        names.update({
+            "nfx_lfo_rate": "Rate", "nfx_onset_duration": "Onset", "nfx_lfo_shape": "Shape", "nfx_lfo_skew": "Skew",
+            "nfx_vibrato": "Vibrato depth", "nfx_vibrato_offset": "Vibrato offset",
+            "nfx_tremolo_depth": "Tremolo depth", "nfx_tremolo_phase": "Tremolo phase",
+            "nfx_lfo_phase": "Phase", "nfx_lfo_phase_locked": "Phase lock", "attack_envelope": "Attack env."})
+        add_tab("Notes", [
+            ("Modulation", ["nfx_lfo_rate", "nfx_onset_duration", "nfx_lfo_shape", "nfx_lfo_skew"], None),
+            ("Vibrato", ["nfx_vibrato", "nfx_vibrato_offset", "nfx_tremolo_depth", "nfx_tremolo_phase"], None),
+            ("Phase", ["nfx_lfo_phase", "nfx_lfo_phase_locked", "attack_envelope"], None)])
+
+        # Effects: only the slots the instrument uses
+        slots = self.get_fx_slots(params)
+        switches = [f"effect_{slot}_switch" for slot, effect, fx_params in slots] + ["equalizer_switch"]
+        count = {}
+        for slot, effect, fx_params in slots:
+            count[effect] = count.get(effect, 0) + 1
+        pages = []
+        done = {}
+        for slot, effect, fx_params in slots:
+            title = effect if count[effect] == 1 else f"{effect} {slot}"
+            names[f"effect_{slot}_switch"] = title
+            if effect == "EQ":
+                bands = [[p for p in fx_params if p[1].endswith(" 1")], [p for p in fx_params if p[1].endswith(" 2")]]
+                chunks = [(f"{title} Band {i + 1}", band) for i, band in enumerate(bands) if band]
+            else:
+                chunks = [(title if i == 0 else f"{title} {i + 1}", fx_params[i * 4:(i + 1) * 4])
+                          for i in range((len(fx_params) + 3) // 4)]
+            for chunk_title, chunk in chunks:
+                for param_id, name, key in chunk:
+                    names[param_id] = name
+                pages.append((chunk_title, [param_id for param_id, name, key in chunk], None))
+        names["equalizer_switch"] = "Equalizer"
+        add_tab("FX", [("FX Switches", switches, None)] + pages)
+
+        add_tab("Reverb", [
+            ("Reverb", ["reverb_switch", "reverb_duration", "reverb_mix", "room_dimensions"], None),
+            ("Reverb 2", ["reverb_pre_delay", "reverb_early_reflections", "reverb_tone", "post_effect_gain"], None),
+            ("Limiter", ["limiter_switch", "limiter_sharpness", "limiter_threshold", "limiter_gain"], None)])
+
+        mics = range(1, 5)
+        for mic in mics:
+            for suffix in ("mic_switch", "bus_1_volume", "bus_1_pan"):
+                names[f"mic_{mic}_{suffix}"] = f"Mic {mic}"
+        add_tab("Mics", [
+            ("Mics", [f"mic_{mic}_mic_switch" for mic in mics], None),
+            ("Mic Levels", [f"mic_{mic}_bus_1_volume" for mic in mics], None),
+            ("Mic Pans", [f"mic_{mic}_bus_1_pan" for mic in mics], None)])
+
+        for symbol, name in names.items():
+            if name and symbol in zctrls:
+                zctrls[symbol].name = zctrls[symbol].short_name = name
+
+        self._ctrl_screens = screens
+        self.ui_skin = skin
+        self.ui_tabs = tabs
+        self.ui_version += 1
+
+    @staticmethod
+    def get_scale_key(zctrl):
+        symbol = zctrl.symbol
+        if symbol.startswith("mic_"):
+            if symbol.endswith("_bus_1_volume"):
+                return "mic_volume"
+            if symbol.endswith("_bus_1_pan"):
+                return "mic_pan"
+        return symbol
+
+    def get_scale(self, zctrl):
+        """(unit, texts) of the physical values of a controller, or None if they aren't known"""
+        return PT_SCALES.get(self.fx_keys.get(zctrl.symbol) or self.get_scale_key(zctrl))
+
+    def get_value_text(self, zctrl):
+        """The value of a controller as Pianoteq shows it, with its unit (None if it isn't known)"""
+        scale = self.get_scale(zctrl)
+        if scale is None:
+            return None
+        unit, texts = scale
+        span = zctrl.value_max - zctrl.value_min
+        pos = 16 * min(1.0, max(0.0, (zctrl.value - zctrl.value_min) / span)) if span else 0.0
+        i = min(15, int(pos))
+        frac = pos - i
+        t0, t1 = texts[i], texts[i + 1]
+        try:
+            v0, v1 = float(t0), float(t1)
+        except ValueError:
+            # Not a number (Off, types of filters...): the nearest one
+            return t0 if frac < 0.5 else t1
+        decimals = max(len(t.split(".")[1]) if "." in t else 0 for t in (t0, t1))
+        value = v0 + (v1 - v0) * frac
+        text = f"{value:+.{decimals}f}" if t0.startswith("+") or t1.startswith("+") else f"{value:.{decimals}f}"
+        return f"{text} {unit}" if unit else text
+
+    def get_zero_pos(self, zctrl):
+        """Position (0..1) in the range of a controller where its physical value is 0, None if it isn't in it"""
+        scale = self.get_scale(zctrl)
+        if scale is None:
+            return None
+        texts = scale[1]
+        for i in range(16):
+            try:
+                v0, v1 = float(texts[i]), float(texts[i + 1])
+            except ValueError:
+                continue
+            if v0 < 0 <= v1:
+                return (i + (0 - v0) / (v1 - v0)) / 16
+        return None
+
+    def set_custom_gui_allow(self, v):
+        super().set_custom_gui_allow(v)
+        self.refresh_ui()
+
+    def toggle_custom_gui_allow(self):
+        super().toggle_custom_gui_allow()
+        self.refresh_ui()
+
+    def refresh_ui(self):
+        """Controllers and pages are the instrument's ones with the widget, and all of them without it"""
+        for processor in list(self.processors):
+            processor.refresh_controllers()
+            if processor.current_screen_index >= len(processor.ctrl_screens_dict):
+                processor.current_screen_index = 0
 
     # def send_controller_value(self, zctrl):
     # self.set_param(zctrl.symbol, zctrl.value)
