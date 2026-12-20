@@ -311,6 +311,32 @@ class WidgetTouchTests(unittest.TestCase):
         w.destroy()
         self.assertEqual(list(proc.ctrl_screens_dict.keys()), orig)
 
+    def test_tab_scrubbing_and_overflow_arrows(self):
+        _, _, w = self._make_widget()
+        # 1. Press on section 0, drag right to section 1 without releasing -> switches section
+        sec_hbs = [hb for hb in w.hitboxes if hb[4] == "section"]
+        self.assertEqual(len(sec_hbs), 2)
+        h0, h1 = sec_hbs[0], sec_hbs[1]
+        w._on_press(types.SimpleNamespace(x=(h0[0] + h0[2]) * 0.5, y=(h0[1] + h0[3]) * 0.5))
+        self.assertEqual(w.active_section_idx, 0)
+        w._on_drag(types.SimpleNamespace(x=(h1[0] + h1[2]) * 0.5, y=(h1[1] + h1[3]) * 0.5))
+        self.assertEqual(w.active_section_idx, 1)
+        w._on_release(types.SimpleNamespace(x=(h1[0] + h1[2]) * 0.5, y=(h1[1] + h1[3]) * 0.5))
+
+        # 2. Narrow width with many sections -> overflow scroll arrows appear and scroll
+        z = list(w.processor.controllers_dict.values())[0]
+        many = [
+            self.mod.TouchSection(f"S{i}", "", [self.mod.TouchSubpage(f"S{i}: P1", "P1", [z])])
+            for i in range(12)
+        ]
+        w.width = 320
+        w.set_touch_sections(many, include_remaining=False, refresh_host=True)
+        w.redraw()
+        scroll_r = [hb for hb in w.hitboxes if hb[4] == "header_scroll" and hb[5] > 0]
+        self.assertEqual(len(scroll_r), 1)
+        w._on_press(types.SimpleNamespace(x=(scroll_r[0][0] + scroll_r[0][2]) * 0.5, y=(scroll_r[0][1] + scroll_r[0][3]) * 0.5))
+        self.assertGreater(w._header_scroll, 0)
+
 
 if __name__ == "__main__":
     unittest.main()
