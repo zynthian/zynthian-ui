@@ -322,7 +322,8 @@ class zynthian_gui_control(zynthian_gui_selector):
     def show_widget(self, processor):
         self.purge_widgets()
 
-        if processor.engine.get_custom_gui_allow():
+        custom_gui_allowed = processor.engine.get_custom_gui_allow()
+        if custom_gui_allowed:
             # Widget files can be added, removed or updated while running
             processor.engine.refresh_custom_gui()
             module_path = processor.engine.custom_gui_fpath
@@ -339,7 +340,7 @@ class zynthian_gui_control(zynthian_gui_selector):
 
         module_name = Path(module_path).stem
         if module_name.startswith("zynthian_widget_"):
-            if not processor.engine.get_custom_gui_allow() or module_path != processor.engine.custom_gui_fpath:
+            if not custom_gui_allowed or module_path != processor.engine.custom_gui_fpath:
                 fullscreen = False  # Only custom widgets can be fullscreen
             module = self.load_widget_module(module_path)
             if module is None:
@@ -373,6 +374,15 @@ class zynthian_gui_control(zynthian_gui_selector):
                     logging.error(f"Can't create custom widget instance '{widget_name}' => {e}")
                     self.zyngui.after_idle(self.hide_widgets)
                     return
+
+            # If the user chose another widget for this processor, the previous one must give back what it changed,
+            # as the control pages, before this one binds to the processor. O(1): only when the widget changed.
+            previous_name = getattr(processor, "zyngui_widget_name", None)
+            if previous_name != widget_name:
+                previous = self.widgets.get(previous_name)
+                if previous is not None and getattr(previous, "processor", None) is processor:
+                    previous.hide()
+                processor.zyngui_widget_name = widget_name
 
             # Configure widget's processor
             self.widgets[widget_name].set_processor(processor)

@@ -512,9 +512,15 @@ class ZynthianTouchWidget(zynthian_widget_base.zynthian_widget_base):
     # ------------------------------------------------------------------
 
     def _custom_gui_allowed(self):
+        """True while this widget is the one in use for its processor: the custom GUI is enabled and the user didn't
+        choose another widget of the same plugin (the pages of this widget must not stay when another one is chosen)"""
         if not self.processor:
             return False
         engine = getattr(self.processor, "engine", None)
+        chosen = getattr(engine, "custom_gui_fpath", None)
+        mine = getattr(self, "zyngui_module_path", None)
+        if chosen and mine and chosen != mine:
+            return False
         if engine is not None and hasattr(engine, "get_custom_gui_allow"):
             try:
                 return bool(engine.get_custom_gui_allow())

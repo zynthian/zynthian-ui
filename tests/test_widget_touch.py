@@ -311,6 +311,24 @@ class WidgetTouchTests(unittest.TestCase):
         w.destroy()
         self.assertEqual(list(proc.ctrl_screens_dict.keys()), orig)
 
+    def test_choosing_another_widget_restores_screens(self):
+        """Several widgets for a plugin: the pages of the widget that is no longer chosen must not stay"""
+        proc, ctrl, w = self._make_widget()
+        w.zyngui_module_path = "/widgets/mine.py"
+        orig = list(w._original_screens.keys())
+        proc.engine.custom_gui_fpath = "/widgets/mine.py"
+        w.hide()
+        self.assertEqual(list(proc.ctrl_screens_dict.keys()), w._page_order)  # Still the one in use
+        w.show()
+        proc.engine.custom_gui_fpath = "/widgets/other.py"                    # The user chose another widget
+        w.hide()
+        self.assertEqual(list(proc.ctrl_screens_dict.keys()), orig)
+        w.show()                                                              # Not shown again by the control view...
+        self.assertEqual(list(proc.ctrl_screens_dict.keys()), orig)           # ...but it would not take the pages back
+        proc.engine.custom_gui_fpath = "/widgets/mine.py"                     # Chosen again
+        w.show()
+        self.assertEqual(list(proc.ctrl_screens_dict.keys()), w._page_order)
+
     def test_tab_scrubbing_and_overflow_arrows(self):
         _, _, w = self._make_widget()
         # 1. Press on section 0, drag right to section 1 without releasing -> switches section
