@@ -1,0 +1,36 @@
+<h1>Dexed (native-style panels)</h1>
+<p>A widget for Dexed that follows the layout of Dexed's own window. Every row of knobs is one control page: the four
+knobs always drive the row that is highlighted.</p>
+
+<h2>Tabs</h2>
+<ul>
+  <li><b>1 - 6</b>: one tab per operator. <i>Pitch</i> (mode, coarse, fine, detune, with the frequency readout of
+  the native GUI), <i>Level / Sens</i> (output level, amplitude modulation and velocity sensitivity, enable),
+  <i>EG</i> (envelope graph, levels and rates) and <i>Scaling</i> (keyboard level scaling graph: depths and
+  breakpoint, then curves and rate scaling).</li>
+  <li><b>Main</b>: tune, level, transpose, monophonic; cutoff, resonance, engine, voices; the algorithm diagram
+  with feedback and oscillator key sync.</li>
+  <li><b>Mod</b>: LFO, LFO wave and key sync, pitch modulation sensitivity and the pitch envelope.</li>
+  <li><b>MIDI</b>: pitch bend, mod wheel, foot, breath and aftertouch ranges and assignments.</li>
+</ul>
+
+<h2>Navigation</h2>
+<ul>
+  <li><b>UP / DOWN, short push</b>: next / previous row; after the last row of a tab it carries on into the next
+  tab. It stops at the first and last rows.</li>
+  <li><b>UP / DOWN, bold push</b>: next / previous tab (first row of the tab). It stops at the first and last tabs.</li>
+  <li><b>Touch</b>: tap a tab or a row to select it; the knobs then drive that row.</li>
+</ul>
+
+<h2>Touch</h2>
+<ul>
+  <li>Drag a knob up or down to change it. Double tap resets it to its default value.</li>
+  <li>Tap a switch to toggle it (operator mode and enable, mono, key syncs). Tap a box (engine, curves, waves,
+  assigns) to go to the next choice.</li>
+  <li>The knobs are the precise input: they follow the page of the highlighted row.</li>
+</ul>
+
+<h2>Pages</h2>
+<p>The rows are the control pages defined by the customized <code>Dexed.ttl</code> of zynthian-data
+(<code>lv2-custom/dexed.lv2</code>). With another page layout the widget still works: it finds the page of each
+control by its symbol, and anything it does not know is shown in a "More" tab.</p>

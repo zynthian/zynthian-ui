@@ -1,0 +1,14 @@
+# Zynthian widget extension bundle for Dexed (dexed.lv2).
+# It adds a zyngui:widget UI to the existing plugin; it does not declare the plugin.
+@prefix ui:     <http://lv2plug.in/ns/extensions/ui#> .
+@prefix zyngui: <http://zynthian.org/ns/lv2/zyngui#> .
+@prefix rdfs:   <http://www.w3.org/2000/01/rdf-schema#> .
+
+<https://github.com/dcoredump/dexed.lv2> ui:ui <http://zynthian.org/plugins/zyngui/dexed_native#dexed_native> .
+
+<http://zynthian.org/plugins/zyngui/dexed_native#dexed_native>
+	a zyngui:widget ;
+	rdfs:label "native dexed" ;
+	ui:binary <zynthian_widget_dexed_native.py> ;
+	zyngui:apiVersion 1 ;
+	zyngui:help <zynthian_widget_dexed_native.html> .
