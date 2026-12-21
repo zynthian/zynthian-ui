@@ -46,6 +46,7 @@ from zyncoder.zyncore import lib_zyncore
 from zynlibs.zynseq import *
 
 from zyngine.zynthian_signal_manager import zynsigman
+from zyngine.zynthian_engine_prefs import engine_prefs
 from zyngine.zynthian_state_manager import zynthian_state_manager
 
 from zyngui import zynthian_gui_config
@@ -188,6 +189,9 @@ class zynthian_gui:
         self.screen_lock = zynthian_mainloop_lock.MainLoopLock()  # Reentrant lock to avoid concurrence problems when showing/closing screens
         self.busy_screen_pending = False    # True while a loading screen update is queued for the main thread
         self.current_processor = None
+
+        # Custom GUI widgets are off by default on V4 layouts and small displays
+        engine_prefs.defaults["custom_gui_allow"] = zynthian_gui_config.custom_widgets_by_default()
 
         self.state_manager = zynthian_state_manager()
         self.chain_manager = self.state_manager.chain_manager

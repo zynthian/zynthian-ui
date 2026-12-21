@@ -162,3 +162,41 @@ def test_fullscreen_is_independent_of_the_widget_flag(engine):
     engine.set_custom_gui_fullscreen(True)
     engine.set_custom_gui_allow(False)
     assert engine.get_custom_gui_fullscreen() is True
+
+
+# --- defaults depending on the display -----------------------------------------------------------------------------
+def test_the_ui_can_change_the_default_of_the_flag(engine, prefs):
+    prefs.defaults["custom_gui_allow"] = False
+    assert engine.get_custom_gui_allow() is False
+    assert EngineWithWidgets().get_custom_gui_allow() is False
+
+
+def test_a_saved_choice_wins_over_the_default(engine, prefs):
+    prefs.defaults["custom_gui_allow"] = False
+    engine.set_custom_gui_allow(True)
+    assert engine.get_custom_gui_allow() is True
+    prefs.defaults["custom_gui_allow"] = True
+    engine.set_custom_gui_allow(False)
+    assert engine.get_custom_gui_allow() is False
+
+
+@pytest.mark.parametrize("layout_name, width, height, expected", [
+    ("Z2", 800, 480, True),     # V5/Z2 display
+    ("Z2", 1280, 720, True),    # Bigger displays
+    ("V4", 800, 480, False),    # V4 layout, even on the big display
+    ("V4", 480, 320, False),
+    ("Z2", 480, 320, False),    # Smaller than the V5 display
+    ("Z2", 800, 320, False),
+])
+def test_custom_widgets_by_default_depends_on_layout_and_display(monkeypatch, layout_name, width, height, expected):
+    from zyngui import zynthian_gui_config as cfg
+    monkeypatch.setattr(cfg, "layout", {"name": layout_name}, raising=False)
+    monkeypatch.setattr(cfg, "display_width", width, raising=False)
+    monkeypatch.setattr(cfg, "display_height", height, raising=False)
+    assert cfg.custom_widgets_by_default() is expected
+
+
+def test_custom_widgets_are_on_without_a_display(monkeypatch):
+    from zyngui import zynthian_gui_config as cfg
+    monkeypatch.delattr(cfg, "display_width", raising=False)
+    assert cfg.custom_widgets_by_default() is True

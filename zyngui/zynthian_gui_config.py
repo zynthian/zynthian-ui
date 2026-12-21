@@ -177,6 +177,15 @@ zynswitch_bold_seconds = zynswitch_bold_us / 1000000
 zynswitch_long_seconds = zynswitch_long_us / 1000000
 
 
+def custom_widgets_by_default():
+    """Whether the custom GUI widgets are on until the user chooses. They are designed for the V5/Z2 display (800x480):
+    off by default on V4 layouts and on smaller displays, where they can still be enabled in the processor options."""
+    try:
+        return layout['name'] != 'V4' and display_width >= 800 and display_height >= 480
+    except NameError:  # No display (headless processes)
+        return True
+
+
 def config_zynswitch_timing():
     global zynswitch_bold_us
     global zynswitch_long_us

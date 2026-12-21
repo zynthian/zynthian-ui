@@ -49,6 +49,9 @@ class zynthian_engine_prefs:
         self._fpath = fpath
         self._engines = None  # Loaded on first use
         self.generation = 0  # Increased on every change: whoever caches a preference can check it
+        # Default values of preferences, for the engines that don't have them saved. Set by the UI at startup, as
+        # they depend on the display (the core knows nothing of it): defaults[name] = value
+        self.defaults = {}
 
     @property
     def fpath(self):

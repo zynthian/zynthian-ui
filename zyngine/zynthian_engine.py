@@ -224,7 +224,7 @@ class zynthian_engine(zynthian_basic_engine):
 
     def get_custom_gui_allow(self):
         """True if the custom GUI widget is used: a global preference of the engine, saved in the config directory"""
-        return engine_prefs.get(self.get_pref_key(), "custom_gui_allow", True)
+        return engine_prefs.get(self.get_pref_key(), "custom_gui_allow", engine_prefs.defaults.get("custom_gui_allow", True))
 
     def set_custom_gui_allow(self, v):
         engine_prefs.set(self.get_pref_key(), "custom_gui_allow", bool(v))
