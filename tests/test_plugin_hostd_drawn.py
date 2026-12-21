@@ -187,6 +187,110 @@ class drawn_view(plugin_hostd_case):
         self.assertEqual(os.path.basename(proc.engine.custom_gui_fpath), "zynthian_widget_omx_panel.py")
         self.assertTrue(os.path.exists(proc.engine.custom_gui_fpath))
 
+    # ---- The plugin's custom GUI widgets: tomita's choice (zynthian_engine), the LV2 lookup jalv uses ----
+
+    WIDGET = {'uri': 'urn:test:widget', 'label': "Declared", 'fpath': '/w/zynthian_widget_declared.py',
+              'bundle': '/w/', 'api_version': 1, 'help': '/w/help.html', 'user': True}
+
+    def own_prefs(self):
+        """The engine preferences in a file of the test's own, for the base engine and for jalv"""
+        from zyngine.zynthian_engine_prefs import zynthian_engine_prefs
+        prefs = zynthian_engine_prefs(os.path.join(self.tmp, "engine_prefs.json"))
+        for name in ("zyngine.zynthian_engine", "zyngine.zynthian_engine_prefs", "zyngine.zynthian_engine_jalv"):
+            patcher = mock.patch(f"{name}.engine_prefs", prefs)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        return prefs
+
+    def declare_widgets(self, *widgets):
+        """zyngui:widget UIs declared for every LV2 plugin, by zynthian_lv2's own lookup (replaced for the test)"""
+        lv2 = sys.modules["zyngine.zynthian_lv2"]
+        lookup = mock.Mock(return_value=list(widgets))
+        patcher = mock.patch.object(lv2, "get_plugin_zyngui_widgets", lookup)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return lookup
+
+    def shown(self, engine):
+        """The module the control screen shows for `engine`: zynthian_gui_control.show_widget's choice"""
+        if not engine.get_custom_gui_allow():
+            return None
+        engine.refresh_custom_gui()
+        return engine.custom_gui_fpath
+
+    def test_a_declared_widget_comes_first_and_the_panel_is_the_other_choice(self):
+        self.own_prefs()
+        self.declare_widgets(self.WIDGET)
+        _, proc = self.drawn_plugin()
+        engine = proc.engine
+        self.assertEqual([w['uri'] for w in engine.get_custom_gui_widgets()], ['urn:test:widget', ph.PANEL_WIDGET_URI])
+        self.assertEqual(engine.get_custom_gui_widget(), 'urn:test:widget')
+        self.assertEqual(self.shown(engine), '/w/zynthian_widget_declared.py')
+        self.assertEqual(engine.custom_gui_help_fpath, '/w/help.html')
+
+    def test_choosing_the_panel_shows_it_and_the_choice_is_the_plugins(self):
+        prefs = self.own_prefs()
+        self.declare_widgets(self.WIDGET)
+        _, proc = self.drawn_plugin()
+        engine = proc.engine
+        self.assertTrue(engine.set_custom_gui_widget(ph.PANEL_WIDGET_URI))
+        self.assertEqual(os.path.basename(self.shown(engine)), "zynthian_widget_omx_panel.py")
+        self.assertIsNone(engine.custom_gui_help_fpath)
+        self.assertEqual(prefs.get("urn:test:big", "custom_gui_widget"), ph.PANEL_WIDGET_URI,
+                         "saved under the plugin's URI, as jalv saves it")
+        self.assertFalse(engine.set_custom_gui_widget("urn:test:nowhere"), "a widget the plugin lacks is refused")
+
+    def test_the_custom_gui_switch_off_shows_the_controller_pages(self):
+        self.own_prefs()
+        self.declare_widgets(self.WIDGET)
+        _, proc = self.drawn_plugin()
+        engine = proc.engine
+        engine.toggle_custom_gui_allow()
+        self.assertFalse(engine.get_custom_gui_allow())
+        self.assertIsNone(self.shown(engine), "off: no custom screen, as on jalv")
+        self.assertTrue(engine.custom_gui_fpath, "the processor options still offer the switch")
+        engine.toggle_custom_gui_allow()
+        self.assertEqual(self.shown(engine), '/w/zynthian_widget_declared.py')
+
+    def test_jalv_and_ph_show_the_same_declared_widget_and_share_the_choice(self):
+        self.own_prefs()
+        other = dict(self.WIDGET, uri='urn:test:other', fpath='/w/zynthian_widget_other.py', help=None)
+        self.declare_widgets(self.WIDGET, other)
+        from zyngine.zynthian_engine_jalv import zynthian_engine_jalv
+        jalv = zynthian_engine_jalv.__new__(zynthian_engine_jalv)
+        jalv.plugin_url, jalv.plugin_name, jalv.custom_gui_fpath = "urn:test:big", "Big", None
+        _, proc = self.drawn_plugin()
+        self.assertEqual(self.shown(proc.engine), jalv.get_custom_gui_fpath())
+        jalv.set_custom_gui_widget('urn:test:other')
+        self.assertEqual(self.shown(proc.engine), '/w/zynthian_widget_other.py', "one preference per plugin")
+
+    def test_a_widget_declared_later_is_found(self):
+        self.own_prefs()
+        lookup = self.declare_widgets()
+        _, proc = self.drawn_plugin()
+        engine = proc.engine
+        self.assertEqual(os.path.basename(self.shown(engine)), "zynthian_widget_omx_panel.py")
+        lookup.return_value = [self.WIDGET]
+        lv2 = sys.modules["zyngine.zynthian_lv2"]
+        with mock.patch.object(lv2, "lv2_generation", lv2.lv2_generation + 1):
+            self.assertEqual(self.shown(engine), '/w/zynthian_widget_declared.py')
+
+    def test_a_broken_widget_lookup_leaves_the_panel(self):
+        self.own_prefs()
+        lv2 = sys.modules["zyngine.zynthian_lv2"]
+        with mock.patch.object(lv2, "get_plugin_zyngui_widgets", side_effect=RuntimeError("broken bundle")):
+            with self.assertLogs(level="ERROR"):
+                _, proc = self.drawn_plugin()
+        self.assertEqual(os.path.basename(proc.engine.custom_gui_fpath), "zynthian_widget_omx_panel.py")
+
+    def test_a_clap_plugin_asks_no_lv2_lookup(self):
+        self.own_prefs()
+        lookup = self.declare_widgets(self.WIDGET)
+        engine = ph.zynthian_engine_plugin_hostd.__new__(ph.zynthian_engine_plugin_hostd)
+        engine.plugin_uri, engine.plugin_name, engine.panel_gui_fpath = "clap:test.big", "Big", None
+        self.assertEqual(engine.get_custom_gui_widgets(), [])
+        lookup.assert_not_called()
+
     def test_a_panel_with_none_keeps_the_controller_screens(self):
         _, proc = self.drawn_plugin(layout=False)  # the stub's layout for no record has no bar group, display or meter
         self.assertIsNone(proc.engine.custom_gui_fpath)
