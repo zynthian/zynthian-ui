@@ -254,7 +254,7 @@ class zynthian_gui:
         self.websocket_clients = {}
         # Feedback streams clients can subscribe to: {name: function returning the current value (None if no value yet)}
         self.websocket_feedback_streams = {
-            "wsled_state": lambda: self.wsleds.last_wsled_state,
+            "wsled_state": lambda: self.wsleds.last_wsled_state if self.wsleds else None,
             "screen_state": lambda: None,  # The full state is sent by the main thread after subscribing
             "dpm_global": lambda: None,  # Sent by the DPM sampling task after subscribing
             "dpm_state": lambda: None,
@@ -4532,6 +4532,8 @@ class zynthian_gui:
         # Websocket worker thread
         def worker_thread():
             # Loop watching wsled state changes, ...
+            if not self.wsleds:
+                return  # Hardware without WS LEDs (e.g. V4): nothing to watch
             while not self.exit_flag:
                 if self.wsleds.wsled_state_changed:
                     self.wsleds.wsled_state_changed = False
