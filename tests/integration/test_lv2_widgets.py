@@ -33,7 +33,7 @@ WIDGET_MANIFEST = """\
 
 {triples}
 
-<{ui_uri}> a zyngui:widget ; ui:binary <{module}> ; zyngui:apiVersion {api} .
+<{ui_uri}> a zyngui:widget ; ui:binary <{module}> ; zyngui:apiVersion {api} {extra}.
 """
 
 WIDGET_MODULE = """\
@@ -72,14 +72,16 @@ def lv2(tmp_path, monkeypatch):
     z.init_lilv()
 
 
-def add_widget(where, name, plugin_uris, api=1, version=1):
+def add_widget(where, name, plugin_uris, api=1, version=1, label=None):
     """Create a widget extension bundle <where>/<name>-zyngui.lv2 for the plugins. Returns the module path."""
     bundle = where / f"{name}-zyngui.lv2"
     bundle.mkdir()
     module = f"zynthian_widget_{name}.py"
     ui_uri = f"urn:zyntest:widget:{where.name}:{name}"
     triples = "\n".join(f"<{uri}> ui:ui <{ui_uri}> ." for uri in plugin_uris)
-    (bundle / "manifest.ttl").write_text(WIDGET_MANIFEST.format(triples=triples, ui_uri=ui_uri, module=module, api=api))
+    extra = f'; <http://www.w3.org/2000/01/rdf-schema#label> "{label}" ' if label else ""
+    (bundle / "manifest.ttl").write_text(WIDGET_MANIFEST.format(triples=triples, ui_uri=ui_uri, module=module, api=api,
+                                                                extra=extra))
     (bundle / module).write_text(WIDGET_MODULE.format(version=version, cls=f"zynthian_widget_{name}"))
     return str(bundle / module)
 
@@ -135,11 +137,46 @@ def test_widget_with_missing_module_is_ignored(lv2):
     assert lv2.z.get_plugin_zyngui_widget(PLUGIN_URI) is None
 
 
+# --- several widgets for the same plugin ---------------------------------------------------------------------
+def test_all_the_widgets_are_listed_in_a_stable_order(lv2):
+    builtin = add_widget(lv2.system, "zbuiltin", [PLUGIN_URI])
+    b = add_widget(lv2.user, "b_mine", [PLUGIN_URI])
+    a = add_widget(lv2.user, "a_mine", [PLUGIN_URI])
+    lv2.z.init_lilv()
+    widgets = lv2.z.get_plugin_zyngui_widgets(PLUGIN_URI)
+    # User widgets first, then by URI, whatever the order lilv found them in: the first one is the default
+    assert [w["fpath"] for w in widgets] == [a, b, builtin]
+    assert lv2.z.get_plugin_zyngui_widget(PLUGIN_URI)["fpath"] == a
+
+
+def test_newer_api_widget_comes_first(lv2):
+    add_widget(lv2.user, "old", [PLUGIN_URI], api=1)
+    add_widget(lv2.system, "new", [PLUGIN_URI], api=lv2.z.ZYNGUI_WIDGET_API_VERSION)
+    lv2.z.init_lilv()
+    widgets = lv2.z.get_plugin_zyngui_widgets(PLUGIN_URI)
+    if lv2.z.ZYNGUI_WIDGET_API_VERSION > 1:
+        assert widgets[0]["api_version"] == lv2.z.ZYNGUI_WIDGET_API_VERSION
+    assert len(widgets) == 2
+
+
+def test_widget_label_is_the_rdfs_label_or_the_name(lv2):
+    add_widget(lv2.user, "dexed_native", [PLUGIN_URI], label="Native style")
+    add_widget(lv2.user, "zz_plain_one", [PLUGIN_URI])
+    lv2.z.init_lilv()
+    labels = {w["uri"].rsplit(":", 1)[-1]: w["label"] for w in lv2.z.get_plugin_zyngui_widgets(PLUGIN_URI)}
+    assert labels == {"dexed_native": "Native style", "zz_plain_one": "zz plain one"}
+
+
+def test_no_widgets_is_an_empty_list(lv2):
+    assert lv2.z.get_plugin_zyngui_widgets(PLUGIN_URI) == []
+    assert lv2.z.get_plugin_zyngui_widgets("urn:zyntest:not-installed") == []
+
+
 # --- cache & change detection -------------------------------------------------------------------------------
 def test_lookups_are_cached(lv2, monkeypatch):
     calls = []
-    find = lv2.z._find_plugin_zyngui_widget
-    monkeypatch.setattr(lv2.z, "_find_plugin_zyngui_widget", lambda uri: calls.append(uri) or find(uri))
+    find = lv2.z._find_plugin_zyngui_widgets
+    monkeypatch.setattr(lv2.z, "_find_plugin_zyngui_widgets", lambda uri: calls.append(uri) or find(uri))
     lv2.z.get_plugin_zyngui_widget(PLUGIN_URI)
     lv2.z.get_plugin_zyngui_widget(PLUGIN_URI)
     assert calls == [PLUGIN_URI]

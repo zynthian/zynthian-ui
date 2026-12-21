@@ -36,6 +36,7 @@ from time import sleep
 import zynconf
 import zynautoconnect
 import zyngine.zynthian_controller as zynthian_controller
+from zyngine.zynthian_engine_prefs import engine_prefs
 
 # --------------------------------------------------------------------------------
 # Basic Engine Class: Spawn a process & manage IPC communication using pexpect
@@ -169,7 +170,6 @@ class zynthian_engine(zynthian_basic_engine):
         # state_manager is None for API instances, e.g. the alsa_mixer instance used by webconf
         self.chain_manager = state_manager.chain_manager if state_manager else None
 
-        self.custom_gui_allow = True
         self.custom_gui_fpath = None
         self.custom_gui_help_fpath = None  # Help page (HTML) for the custom GUI, if any
 
@@ -218,16 +218,44 @@ class zynthian_engine(zynthian_basic_engine):
     # Custom GUI widgets
     # ---------------------------------------------------------------------------
 
+    def get_pref_key(self):
+        """Key of this engine in the engine preferences (zynthian_engine_prefs), the same for all its instances"""
+        return type(self).__name__
+
     def get_custom_gui_allow(self):
-        return self.custom_gui_allow
+        """True if the custom GUI widget is used: a global preference of the engine, saved in the config directory"""
+        return engine_prefs.get(self.get_pref_key(), "custom_gui_allow", True)
 
     def set_custom_gui_allow(self, v):
-        self.custom_gui_allow = v
-        # TODO Save this as a global engine preference?
+        engine_prefs.set(self.get_pref_key(), "custom_gui_allow", bool(v))
 
     def toggle_custom_gui_allow(self):
-        self.custom_gui_allow = not self.custom_gui_allow
-        # TODO Save this as a global engine preference?
+        self.set_custom_gui_allow(not self.get_custom_gui_allow())
+
+    def get_custom_gui_widgets(self):
+        """The custom GUI widgets available for this engine: a list of dicts {'uri', 'label', 'fpath', 'help', ...},
+        the default one first. Engines with a single widget return an empty list: there is nothing to choose."""
+        return []
+
+    def get_custom_gui_widget(self):
+        """URI of the widget in use: the one chosen by the user (a global preference of the engine) if it is still
+        available, else the first one. None if the engine has no choice of widgets."""
+        widgets = self.get_custom_gui_widgets()
+        if not widgets:
+            return None
+        uri = engine_prefs.get(self.get_pref_key(), "custom_gui_widget")
+        for widget in widgets:
+            if widget['uri'] == uri:
+                return uri
+        return widgets[0]['uri']
+
+    def set_custom_gui_widget(self, uri):
+        """Choose the widget in use. The choice is saved, so a widget installed later doesn't replace it"""
+        widgets = self.get_custom_gui_widgets()
+        if not any(widget['uri'] == uri for widget in widgets):
+            return False
+        engine_prefs.set(self.get_pref_key(), "custom_gui_widget", uri)
+        return True
 
     # ---------------------------------------------------------------------------
     # Refresh Management

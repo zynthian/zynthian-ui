@@ -1359,10 +1359,6 @@ class zynthian_engine_pianoteq(zynthian_engine):
         super().set_custom_gui_allow(v)
         self.refresh_ui()
 
-    def toggle_custom_gui_allow(self):
-        super().toggle_custom_gui_allow()
-        self.refresh_ui()
-
     def refresh_ui(self):
         """Controllers and pages are the instrument's ones with the widget, and all of them without it"""
         for processor in list(self.processors):

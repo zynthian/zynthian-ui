@@ -811,26 +811,34 @@ def get_plugin_ui(plugin):
     return None
 
 
-def get_plugin_zyngui_widget(plugin_url):
-    """Get the zynthian widget declared for a plugin as a zyngui:widget LV2 UI.
+def get_plugin_zyngui_widgets(plugin_url):
+    """Get the zynthian widgets declared for a plugin as zyngui:widget LV2 UIs, the preferred one first.
 
-    The UI can be declared in the plugin's bundle or in any other bundle
-    (extension bundle) on LV2_PATH. If several are declared, the one with the
-    highest supported zyngui:apiVersion wins and, with the same version, user
-    widgets (not in ZYNGUI_BUILTIN_WIDGETS_DIR) win over built-in widgets.
+    The UIs can be declared in the plugin's bundle or in any other bundle
+    (extension bundle) on LV2_PATH. They are sorted by highest supported
+    zyngui:apiVersion, then user widgets (not in ZYNGUI_BUILTIN_WIDGETS_DIR)
+    before built-in widgets, then by URI, so the order doesn't depend on the
+    order lilv finds the bundles. The first one is the default widget: the
+    user can choose another one (see zynthian_engine.get_custom_gui_widget).
 
     Results are cached until LV2 data is reloaded (see check_lv2_changes).
 
     plugin_url : plugin URI
-    Returns a dict {'uri', 'fpath', 'bundle', 'api_version', 'help', 'user'} or None
+    Returns a list of dicts {'uri', 'label', 'fpath', 'bundle', 'api_version', 'help', 'user'}, empty if none
     """
     try:
         return zyngui_widget_cache[plugin_url]
     except KeyError:
         pass
-    res = _find_plugin_zyngui_widget(plugin_url)
+    res = _find_plugin_zyngui_widgets(plugin_url)
     zyngui_widget_cache[plugin_url] = res
     return res
+
+
+def get_plugin_zyngui_widget(plugin_url):
+    """Get the default zynthian widget declared for a plugin (the first of get_plugin_zyngui_widgets) or None"""
+    widgets = get_plugin_zyngui_widgets(plugin_url)
+    return widgets[0] if widgets else None
 
 
 def get_plugin_uis(plugin):
@@ -852,13 +860,13 @@ def get_plugin_uis(plugin):
     return lilv.UIs(plugin.world, c_uis)
 
 
-def _find_plugin_zyngui_widget(plugin_url):
+def _find_plugin_zyngui_widgets(plugin_url):
     try:
         plugin = world.get_all_plugins()[world.new_uri(plugin_url)]
     except Exception:
-        return None
+        return []
 
-    res = None
+    res = []
     uis = get_plugin_uis(plugin)
     for ui in uis:
         if not ui.is_a(world.ns.zyngui.widget):
@@ -876,20 +884,24 @@ def _find_plugin_zyngui_widget(plugin_url):
             logging.warning(f"Zynthian widget <{ui_uri}> module not found: {fpath}")
             continue
         help_node = world.get(ui.get_uri(), world.ns.zyngui.help, None)
-        bundle = ui.get_bundle_uri().get_path()
-        info = {
+        label_node = world.get(ui.get_uri(), world.ns.rdfs.label, None)
+        if label_node is not None:
+            label = str(label_node)
+        else:
+            # Without a label: the name of the widget, from the end of its URI
+            label = re.split(r"[#/:]", ui_uri.rstrip("#/:"))[-1].replace("_", " ").replace("-", " ").strip() or ui_uri
+        res.append({
             'uri': ui_uri,
+            'label': label,
             'fpath': fpath,
-            'bundle': bundle,
+            'bundle': ui.get_bundle_uri().get_path(),
             'api_version': api_version,
             'help': help_node.get_path() if help_node is not None and help_node.is_uri() else None,
             'user': not os.path.realpath(fpath).startswith(ZYNGUI_BUILTIN_WIDGETS_DIR + os.sep)
-        }
-        if res:
-            logging.info(f"Plugin <{plugin_url}> has several zynthian widgets: <{res['uri']}>, <{ui_uri}>")
-            if (api_version, info['user']) <= (res['api_version'], res['user']):
-                continue
-        res = info
+        })
+    res.sort(key=lambda info: (-info['api_version'], not info['user'], info['uri']))
+    if len(res) > 1:
+        logging.info(f"Plugin <{plugin_url}> has several zynthian widgets: " + ", ".join(f"<{info['uri']}>" for info in res))
     return res
 
 

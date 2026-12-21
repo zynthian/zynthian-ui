@@ -95,11 +95,20 @@ class zynthian_gui_processor_options(zynthian_gui_selector_info):
                                ["Clear all CC bindings in this processor and re-apply its engine's default bindings.", "delete_presets.png"]))
 
         # Allow engine custom GUI (widget)
-        if self.processor.engine.custom_gui_fpath:
-            if self.processor.engine.get_custom_gui_allow():
-                self.list_data.append((self.toggle_custom_gui_allow, None, "\u2612 Custom GUI widget",  ["Load a custom GUI widget for this processor.", "widget.png"]))
+        engine = self.processor.engine
+        if engine.custom_gui_fpath:
+            if engine.get_custom_gui_allow():
+                self.list_data.append((self.toggle_custom_gui_allow, None, "\u2612 Custom GUI widget",  ["Load a custom GUI widget for this processor's engine.", "widget.png"]))
+                # Several widgets available: choose one of them (exclusive)
+                widgets = engine.get_custom_gui_widgets()
+                if len(widgets) > 1:
+                    current = engine.get_custom_gui_widget()
+                    for widget in widgets:
+                        mark = "\u25c9" if widget['uri'] == current else "\u25cb"
+                        self.list_data.append((self.select_custom_gui_widget, widget['uri'], f"    {mark} {widget['label']}",
+                                               ["Use this custom GUI widget for this processor's engine.", "widget.png"]))
             else:
-                self.list_data.append((self.toggle_custom_gui_allow, None, "\u2610 Custom GUI widget",  ["Load a custom GUI widget for this processor.", "widget.png"]))
+                self.list_data.append((self.toggle_custom_gui_allow, None, "\u2610 Custom GUI widget",  ["Load a custom GUI widget for this processor's engine.", "widget.png"]))
 
         #self.list_data.append((self.control_view, None, "Control View"))
         # Processor info
@@ -228,6 +237,10 @@ class zynthian_gui_processor_options(zynthian_gui_selector_info):
 
     def toggle_custom_gui_allow(self):
         self.processor.engine.toggle_custom_gui_allow()
+        self.update_list()
+
+    def select_custom_gui_widget(self, uri):
+        self.processor.engine.set_custom_gui_widget(uri)
         self.update_list()
 
     # FX-Chain management

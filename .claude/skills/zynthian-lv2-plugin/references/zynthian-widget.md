@@ -292,7 +292,13 @@ Vocabulary: `http://zynthian.org/ns/lv2/zyngui#` (ontology bundle `zynthian-ui/l
 - Locations (all in `LV2_PATH`): built-in widgets `zynthian-ui/lv2/` (zynthian-ui commits), user widgets
   `/zynthian/zynthian-plugins/lv2-widgets/` (published as zynthian packages, category Widgets), plugins
   `/zynthian/zynthian-plugins/lv2/`.
-- Precedence: highest supported `zyngui:apiVersion`, then user widgets (files outside zynthian-ui) over built-in.
+- **Several widgets for the same plugin** are fine (LV2 allows any number of UIs per plugin). zynthian lists them
+  sorted by highest supported `zyngui:apiVersion`, then user widgets (files outside zynthian-ui) before built-in ones,
+  then by URI: the first one is the default. With the processor option "Custom GUI widget" enabled, the processor
+  options list them (a `rdfs:label` on the widget UI is the name shown, else it is derived from the end of its URI)
+  and the user checks one, exclusively. The flag and the choice are global preferences of the plugin, saved in
+  `$ZYNTHIAN_CONFIG_DIR/engine_prefs.json` (`zyngine/zynthian_engine_prefs.py`), not in snapshots. Give your
+  widget a label: `<WIDGET_UI_URI> rdfs:label "native dexed" .`
 - Several plugins sharing one widget: list several `ui:ui` triples to the same UI.
 
 ## Help page

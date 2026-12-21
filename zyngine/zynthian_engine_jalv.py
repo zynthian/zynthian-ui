@@ -41,6 +41,7 @@ import zynautoconnect
 from zyncoder.zyncore import lib_zyncore
 import zyngine.zynthian_lv2 as zynthian_lv2
 from zyngine.zynthian_engine import zynthian_engine
+from zyngine.zynthian_engine_prefs import engine_prefs
 from zyngine.zynthian_controller import zynthian_controller
 from zyngine.ctrlinfo import *
 
@@ -1152,27 +1153,44 @@ class zynthian_engine_jalv(zynthian_engine_jalv_base):
             logging.error(f"Can't refresh presets cache for '{self.plugin_name}' => {e}")
         self.preset_info = zynthian_lv2.get_plugin_presets_cache(self.plugin_name)
 
-    def get_custom_gui_fpath(self):
-        """Find the zynthian widget for this plugin: a zyngui:widget UI declared
-        in the LV2 data (plugin bundle or extension bundle, built-in or user)."""
-        self.custom_gui_generation = zynthian_lv2.lv2_generation
-        self.custom_gui_help_fpath = None
+    def get_pref_key(self):
+        """Engine preferences are per plugin, whatever the instance"""
+        return self.plugin_url
+
+    def get_custom_gui_widgets(self):
+        """The zynthian widgets declared in the LV2 data for this plugin (plugin bundle or extension bundles,
+        built-in or user), the default one first"""
         try:
-            widget = zynthian_lv2.get_plugin_zyngui_widget(self.plugin_url)
+            return zynthian_lv2.get_plugin_zyngui_widgets(self.plugin_url)
         except Exception as e:
             # A widget problem must never prevent the plugin from loading
-            logging.error(f"Can't get zynthian widget for '{self.plugin_name}' => {e}")
-            return None
-        if widget:
-            logging.info(f"Using {'user' if widget['user'] else 'built-in'} zynthian widget <{widget['uri']}> from '{widget['fpath']}'")
-            self.custom_gui_help_fpath = widget['help']
-            return widget['fpath']
+            logging.error(f"Can't get zynthian widgets for '{self.plugin_name}' => {e}")
+            return []
+
+    def get_custom_gui_fpath(self):
+        """Find the zynthian widget for this plugin: the one the user chose, or else the default one of
+        the zyngui:widget UIs declared in the LV2 data."""
+        self.custom_gui_generation = (zynthian_lv2.lv2_generation, engine_prefs.generation)
+        self.custom_gui_help_fpath = None
+        uri = self.get_custom_gui_widget()
+        for widget in self.get_custom_gui_widgets():
+            if widget['uri'] == uri:
+                logging.info(f"Using {'user' if widget['user'] else 'built-in'} zynthian widget <{widget['uri']}> from '{widget['fpath']}'")
+                self.custom_gui_help_fpath = widget['help']
+                return widget['fpath']
         return None
 
+    def set_custom_gui_widget(self, uri):
+        if super().set_custom_gui_widget(uri):
+            self.refresh_custom_gui()
+            return True
+        return False
+
     def refresh_custom_gui(self):
-        """Look for the widget again if LV2 data changed (widget bundle added, removed or updated)"""
+        """Look for the widget again if LV2 data changed (widget bundle added, removed or updated) or if the
+        user chose another widget"""
         zynthian_lv2.check_lv2_changes()
-        if self.custom_gui_generation != zynthian_lv2.lv2_generation:
+        if self.custom_gui_generation != (zynthian_lv2.lv2_generation, engine_prefs.generation):
             fpath = self.get_custom_gui_fpath()
             if fpath != self.custom_gui_fpath:
                 logging.info(f"Widget for '{self.plugin_name}' changed: {self.custom_gui_fpath} => {fpath}")
