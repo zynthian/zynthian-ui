@@ -459,7 +459,7 @@ def main():
 
     values = {
         "NAME": spec["name"], "SYMBOL": sym, "CLASS": spec["class"], "URI": spec["uri"],
-        "PLUGIN_URI": spec["uri"], "WIDGET_URI": spec["uri"] + "#zyngui",
+        "PLUGIN_URI": spec["uri"], "WIDGET_URI": spec["uri"] + "#zyngui", "WIDGET_LABEL": spec["name"].replace('"', "'"),
         "MAKER": spec["maker"], "BRAND_ID": spec["brand_id"], "UNIQUE_ID": spec["unique_id"],
         "DESCRIPTION": spec["description"].replace('"', "'"), "LICENSE": spec["license"],
         "HOMEPAGE": spec["homepage"], "VERSION": ", ".join(str(int(v)) for v in spec["version"]),

@@ -10,7 +10,7 @@ import pytest
 pytestmark = pytest.mark.integration
 
 LV2_DIR = Path(__file__).resolve().parent.parent.parent / "lv2"
-BUNDLES = sorted(p for p in LV2_DIR.glob("*-zyngui.lv2"))
+BUNDLES = sorted(p for pattern in ("*-zyngui.lv2", "*.zyngui.lv2") for p in LV2_DIR.glob(pattern))  # older and new naming
 
 
 def _widget_modules(bundle):

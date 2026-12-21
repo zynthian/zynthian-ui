@@ -5,7 +5,7 @@ zyn_device.sh, which sends this file over ssh:  python3 - ports <URI>  /  python
   ports <URI>       ports (symbol, direction, type, range, properties, group, scale points) and UIs, JSON
   summary <URI>     the same, as text
   plugins [filter]  installed plugins whose URI or name contains filter (case insensitive)
-  widget <URI>      zynthian widget resolution (needs zynthian-ui, uses its zynthian_lv2)
+  widget <URI>      the zynthian widgets of a plugin, the one in use marked (needs zynthian-ui, uses its zynthian_lv2)
 """
 
 import json
@@ -217,7 +217,19 @@ def main():
         spec = importlib.util.spec_from_file_location("zl", f"{ui_dir}/zyngine/zynthian_lv2.py")
         zl = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(zl)
-        print(json.dumps(zl.get_plugin_zyngui_widget(sys.argv[2]), indent=1))
+        widgets = zl.get_plugin_zyngui_widgets(sys.argv[2])
+        # The one in use: the user's choice (processor options, saved in the engine preferences) or the first one
+        chosen = None
+        try:
+            with open(os.path.join(os.environ["ZYNTHIAN_CONFIG_DIR"], "engine_prefs.json")) as f:
+                chosen = json.load(f)["engines"][sys.argv[2]]["custom_gui_widget"]
+        except (OSError, KeyError, ValueError):
+            pass
+        if chosen not in [w["uri"] for w in widgets]:
+            chosen = widgets[0]["uri"] if widgets else None
+        for w in widgets:
+            w["in_use"] = w["uri"] == chosen
+        print(json.dumps(widgets, indent=1))
         return 0
 
     print(__doc__)

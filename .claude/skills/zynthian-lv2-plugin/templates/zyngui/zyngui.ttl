@@ -1,11 +1,13 @@
 @prefix ui:     <http://lv2plug.in/ns/extensions/ui#> .
 @prefix zyngui: <http://zynthian.org/ns/lv2/zyngui#> .
+@prefix rdfs:   <http://www.w3.org/2000/01/rdf-schema#> .
 
 # Zynthian widget for this plugin (see zynthian-ui/lv2/zyngui.lv2/zyngui.ttl)
 <@@PLUGIN_URI@@> ui:ui <@@WIDGET_URI@@> .
 
 <@@WIDGET_URI@@>
 	a zyngui:widget ;
+	rdfs:label "@@WIDGET_LABEL@@" ;
 	ui:binary <zynthian_widget_@@SYMBOL@@.py> ;
 	zyngui:apiVersion 1 ;
 	zyngui:help <zynthian_widget_@@SYMBOL@@.html> .

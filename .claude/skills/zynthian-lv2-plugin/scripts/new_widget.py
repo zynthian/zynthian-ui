@@ -77,6 +77,7 @@ def main():
     ap.add_argument("--symbol")
     ap.add_argument("--builtin", action="store_true")
     ap.add_argument("--half-height", action="store_true")
+    ap.add_argument("--label", help="name of the widget in the processor options (default: the plugin name); users choose between several widgets of a plugin by this name")
     ap.add_argument("--dest")
     ap.add_argument("--host", default=os.environ.get("ZYNTHIAN_HOST", "zynthian.lan"))
     ap.add_argument("--local", action="store_true")
@@ -111,7 +112,7 @@ def main():
         return p[key] if p.get(key) is not None else default
 
     values = {
-        "NAME": info["name"], "SYMBOL": sym, "URI": args.uri, "PLUGIN_URI": args.uri, "WIDGET_URI": widget_uri,
+        "NAME": info["name"], "SYMBOL": sym, "URI": args.uri, "PLUGIN_URI": args.uri, "WIDGET_URI": widget_uri, "WIDGET_LABEL": (args.label or info["name"]).replace('"', "'"),
         "YEAR": datetime.date.today().year, "MAKER": "Zynthian", "LICENSE": "GPL-3.0-or-later",
         "DESCRIPTION": f"Zynthian widget for {info['name']}.",
         "WIDGET_ROWS": ("        # Half-height widget: the list of pages stays visible above it\n"

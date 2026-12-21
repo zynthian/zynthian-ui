@@ -113,13 +113,15 @@ then help. Each step ends with a test on the zynthian (`references/testing.md`):
 ```
 $SKILL/scripts/zyn_device.sh build ~/Zynthian/<symbol>      # rsync + make on the device (aarch64)
 $SKILL/scripts/zyn_device.sh install ~/Zynthian/<symbol>    # copy + reload LV2 data (1st time: + engines DB)
-$SKILL/scripts/zyn_device.sh check <URI>                    # ports, UIs, widget resolution
+$SKILL/scripts/zyn_device.sh check <URI>                    # ports, UIs, the plugin's widgets (the one in use marked)
 $SKILL/scripts/zyn_device.sh validate ~/Zynthian/<symbol>   # bundle_check.py: spaces, presets, paths, package lifecycle
 ```
 
 Widget changes: `python3 $SKILL/scripts/widget_check.py <widget.py>` first (headless: leaks, idle redraws, rows,
 gestures, all screen layouts; `references/testing.md`), then on the device.
 Widget-only changes don't need a restart nor a reinstall: copy the files and show the widget again (hot reload).
+If the plugin has **several widgets**, the processor options list them under "Custom GUI widget": check yours there
+before testing (`check` marks the one in use), and also test it with "Fullscreen widget" on and off (`zyn_device.sh shot`).
 DSP/port changes need the processor reloaded: chain options → "Reload <plugin>". See `references/testing.md`.
 
 ## 5. Publish as a zynthian package
