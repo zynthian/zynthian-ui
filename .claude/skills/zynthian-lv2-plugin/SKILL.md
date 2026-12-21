@@ -204,6 +204,9 @@ fit, point out the rule and the trade-off once, then follow the user's decision 
   `sampleRateChanged()`; smooth parameter changes that would click.
 - **The plugin must work without any UI**: zynthian runs jalv headless (invalid `DISPLAY`); the native GUI only
   appears on the VNC display. Never rely on the GUI to compute anything.
+- **Widgets must work fullscreen**: the processor options have a "Fullscreen widget" checkbox that hides the controllers
+  sidebar (both sides on V4) and gives the widget the whole width. Lay out from the real size, never assume the
+  narrow one; `widget_check.py` tests the `-full` sizes. See `references/zynthian-widget.md` "Fullscreen".
 - **Widgets with sections navigate them with UP/DOWN: short push = next/previous subsection (carrying on into the adjacent
   section after the last/before the first one, no wrap), bold push = next/previous section.** It is the zynthian way and the default: don't invent other schemes (double tap, hold, timers, extra
   buttons). Implement it with `short_bold_cuias = ("arrow_up", "arrow_down")` and `cuia_arrow_up/down(params)`, where

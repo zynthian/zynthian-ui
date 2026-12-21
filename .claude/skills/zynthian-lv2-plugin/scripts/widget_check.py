@@ -47,6 +47,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 # Widget area (width, height) of the control view for each layout. V5/Z2: widget in column 0, controls column at
 # the right (rows 4). V4: widget in the centre column, controls at both sides (rows 2).
+# The "-full" sizes are the fullscreen mode: same heights, but the controls are hidden, so the widget gets the width.
 SIZES = {
     "z2-800x480": ("Z2", 590, 430),
     "z2-800x480-keypad": ("Z2", 470, 350),
@@ -54,6 +55,13 @@ SIZES = {
     "v4-800x480": ("V4", 434, 440),
     "v4-480x320": ("V4", 258, 288),
     "v4-320x240": ("V4", 170, 210),
+    # Fullscreen widget (processor option): the controllers sidebar is hidden, the widget gets the whole width
+    "z2-800x480-full": ("Z2", 800, 430),
+    "z2-800x480-keypad-full": ("Z2", 800, 350),
+    "z2-1280x720-full": ("Z2", 1280, 650),
+    "v4-800x480-full": ("V4", 800, 440),
+    "v4-480x320-full": ("V4", 480, 288),
+    "v4-320x240-full": ("V4", 320, 210),
 }
 LAYOUTS = {
     "Z2": {'name': 'Z2', 'columns': 2, 'rows': 4, 'ctrl_pos': [(0, 1), (1, 1), (2, 1), (3, 1)], 'list_pos': (0, 0),

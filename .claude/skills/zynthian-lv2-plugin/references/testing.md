@@ -67,6 +67,8 @@ when the generators' layout is kept (`../spec.json`, `../ports.json`); a built-i
 Sizes: Z2/V5 (rows 4: 590×430, 470×350 with the keypad, 950×650 at 1280×720) and V4 (rows 2: 434×440, 258×288,
 170×210), each layout with a fresh widget; `--sizes z2-800x480,v4-480x320` for a subset. `-v` prints item counts,
 the controls changed by gestures and the full tracebacks.
+Each layout also runs at the fullscreen sizes (`-full`: 800×430, 800×350, 1280×650 on Z2; 800×440, 480×288, 320×210
+on V4), where the controllers sidebar is hidden and the widget gets the whole width.
 
 **Fixtures**, for widgets that need more than a plain jalv processor (engine-specific attributes, several
 processors sharing an engine, custom control pages): `--fixture fixture.py` with `setup(h)` (called for each layout

@@ -89,6 +89,23 @@ Performance (it runs on a Raspberry Pi, at ~30 fps, in the UI thread):
 - No `delete()`/`create_*()` per tick, no images regenerated per tick, no threads, no file I/O.
 - Avoid work when nothing changed (compare with the last drawn value).
 
+## Fullscreen (required)
+
+Every widget **must work fullscreen**. The processor options have a "Fullscreen widget" checkbox, shown under
+"Custom GUI widget" and saved as a global preference of the plugin (`custom_gui_fullscreen` in
+`$ZYNTHIAN_CONFIG_DIR/engine_prefs.json`). When it is on, the control view hides the controllers sidebar while
+the widget is shown (the right column on Z2/V5, both side columns on V4) and the widget gets the whole screen width;
+the sidebar comes back when the widget is hidden (select mode, another processor, widget off).
+
+- Nothing to implement: the widget is just resized, so lay out from `self.width`/`self.height` in `on_size` and don't
+  assume the narrow size (Z2: 590 → 800 px, V4: 434 → 800 px at 800×480). Don't use `self.wide`/`self.rows` to
+  choose a layout.
+- The widget must show everything it needs without the sidebar: the encoders and switches still work (they act on the
+  current page's four controllers), but their values are no longer drawn by the sidebar, so the widget should show
+  them (the control values are already visible in a good widget).
+- `widget_check.py` runs every size also in fullscreen (`z2-…-full`, `v4-…-full`): look at those sizes too
+  (`zyn_device.sh shot` with the option on).
+
 ## Touch ergonomics (soft guidance)
 
 Guidelines, not rules: follow them unless the plugin has a good reason not to, and tell the user when you don't.

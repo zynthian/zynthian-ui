@@ -41,3 +41,37 @@ def test_widget_of_live_or_removed_processor_is_kept():
         widget = _widget_on(proc)
         _refresh(control, widget)
         assert widget.processor is proc
+
+
+# --- fullscreen widgets ---------------------------------------------------------------------------------------------
+def _fullscreen_control():
+    control = types.SimpleNamespace(widget_fullscreen=False, calls=[])
+    control.show_sidebar = lambda show: control.calls.append(show)
+    return control
+
+
+def _set_fullscreen(control, on):
+    from zyngui.zynthian_gui_control import zynthian_gui_control as cls
+    cls.set_widget_fullscreen(control, on)
+
+
+def test_fullscreen_widget_hides_the_sidebar_and_restores_it():
+    control = _fullscreen_control()
+    _set_fullscreen(control, True)
+    _set_fullscreen(control, False)
+    assert control.calls == [False, True]
+    assert control.widget_fullscreen is False
+
+
+def test_fullscreen_is_applied_once_per_change():
+    """Showing the widget again (every control page change) must not relayout the screen again"""
+    control = _fullscreen_control()
+    for on in (True, True, True, False, False):
+        _set_fullscreen(control, on)
+    assert control.calls == [False, True]
+
+
+def test_sidebar_hidden_by_the_user_is_not_restored_by_a_widget_that_is_not_fullscreen():
+    control = _fullscreen_control()
+    _set_fullscreen(control, False)
+    assert control.calls == []

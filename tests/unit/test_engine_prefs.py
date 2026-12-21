@@ -146,3 +146,19 @@ def test_engine_without_choice_has_no_widget_list(prefs, monkeypatch):
     assert engine.get_custom_gui_widgets() == []
     assert engine.get_custom_gui_widget() is None
 
+
+def test_fullscreen_is_off_by_default_and_saved_per_engine(engine, prefs):
+    assert engine.get_custom_gui_fullscreen() is False
+    engine.toggle_custom_gui_fullscreen()
+    assert engine.get_custom_gui_fullscreen() is True
+    assert EngineWithWidgets().get_custom_gui_fullscreen() is True       # Another instance
+    assert prefs.get("urn:plugin", "custom_gui_fullscreen") is True
+    assert zynthian_engine().get_custom_gui_fullscreen() is False        # Another engine
+    engine.set_custom_gui_fullscreen(False)
+    assert prefs.get("urn:plugin", "custom_gui_fullscreen") is False
+
+
+def test_fullscreen_is_independent_of_the_widget_flag(engine):
+    engine.set_custom_gui_fullscreen(True)
+    engine.set_custom_gui_allow(False)
+    assert engine.get_custom_gui_fullscreen() is True

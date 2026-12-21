@@ -232,6 +232,17 @@ class zynthian_engine(zynthian_basic_engine):
     def toggle_custom_gui_allow(self):
         self.set_custom_gui_allow(not self.get_custom_gui_allow())
 
+    def get_custom_gui_fullscreen(self):
+        """True if the custom GUI widget uses the whole screen, hiding the controllers sidebar: a global
+        preference of the engine, saved in the config directory"""
+        return engine_prefs.get(self.get_pref_key(), "custom_gui_fullscreen", False)
+
+    def set_custom_gui_fullscreen(self, v):
+        engine_prefs.set(self.get_pref_key(), "custom_gui_fullscreen", bool(v))
+
+    def toggle_custom_gui_fullscreen(self):
+        self.set_custom_gui_fullscreen(not self.get_custom_gui_fullscreen())
+
     def get_custom_gui_widgets(self):
         """The custom GUI widgets available for this engine: a list of dicts {'uri', 'label', 'fpath', 'help', ...},
         the default one first. Engines with a single widget return an empty list: there is nothing to choose."""
