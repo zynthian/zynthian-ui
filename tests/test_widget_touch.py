@@ -164,6 +164,10 @@ class FakeControlView:
         self.zcontrollers = list(self.processor.ctrl_screens_dict.get(row[2], []))
 
 
+_FAKED_MODULES = ("tkinter", "tkinter.font", "zyngui", "zyngui.zynthian_gui_config",
+                  "zyngui.zynthian_widget_base", "zyngui.zynthian_widget_touch")
+
+
 def _install_fake_tk_and_base():
     tk_mod = types.ModuleType("tkinter")
     tk_mod.Frame = FakeFrame
@@ -215,7 +219,18 @@ def _install_fake_tk_and_base():
 class WidgetTouchTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        # The fakes replace real modules in sys.modules: give them back afterwards, or the tests running after
+        # this class (e.g. tests/unit, which import zyngui.zynthian_gui_config inside the test) get the fake ones.
+        cls._saved_modules = {name: sys.modules.get(name) for name in _FAKED_MODULES}
         cls.mod = _install_fake_tk_and_base()
+
+    @classmethod
+    def tearDownClass(cls):
+        for name, module in cls._saved_modules.items():
+            if module is None:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = module
 
     def _make_widget(self):
         cdict = {
