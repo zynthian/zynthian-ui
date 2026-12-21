@@ -396,3 +396,100 @@ def test_connections_failing_the_handshake_dont_print_a_traceback(capsys, caplog
         server.shutdown_gracefully()
     assert any(r.levelno == logging.DEBUG and "AssertionError" in r.getMessage() for r in caplog.records)
     assert "Exception occurred during processing" not in capsys.readouterr().err
+
+
+# --- "wsled_state": nothing runs unless someone is subscribed -----------------------------------------------------
+def test_wsled_state_is_generated_only_while_subscribed(gui):
+    gui.wsled_state_subscribed = False
+    a, b = connect(gui, 1), connect(gui, 2)
+    gui.websocket_command(a, "/subscribe screen_state")      # Connected, but not to the LED state
+    assert gui.wsled_state_subscribed is False
+    gui.websocket_command(a, "/subscribe wsled_state")
+    gui.websocket_command(b, "/subscribe wsled_state")
+    assert gui.wsled_state_subscribed is True
+    gui.websocket_command(a, "/unsubscribe *")
+    assert gui.wsled_state_subscribed is True                # b still subscribed
+    gui.websocket_command(b, "/unsubscribe wsled_state")
+    assert gui.wsled_state_subscribed is False
+
+
+def test_wsled_state_stops_when_the_last_subscriber_leaves(gui):
+    gui.wsled_state_subscribed = False
+    a = connect(gui, 1)
+    gui.websocket_command(a, "/subscribe wsled_state")
+    gui.websocket_subscriptions.pop(1)                        # What client_left does before syncing
+    gui.wsled_state_sync()
+    assert gui.wsled_state_subscribed is False
+
+
+def test_wsled_state_change_is_queued_for_the_sender_not_polled(gui):
+    gui.wsled_state_subscribed = True
+    gui.cb_wsled_state("R,G")
+    assert drain(gui.websocket_queue) == [("wsled_state", json.dumps({"wsled_state": "R,G"}))]
+
+
+def test_wsled_state_change_is_dropped_without_subscribers(gui):
+    gui.wsled_state_subscribed = False
+    gui.cb_wsled_state("R,G")
+    assert drain(gui.websocket_queue) == []
+
+
+def make_wsleds(zyngui, need=False, colors=("a", "b")):
+    from zyngui.zynthian_wsleds_base import zynthian_wsleds_base
+    leds = zynthian_wsleds_base.__new__(zynthian_wsleds_base)
+    leds.zyngui = zyngui
+    leds.ctrldev_manager = SimpleNamespace(need_wsled_state=lambda: need)
+    leds.wsled_state_enabled = True
+    leds.last_wsled_state = ""
+    leds.num_leds = len(colors)
+    leds.colors = list(colors)
+    leds.get_led = lambda i: leds.colors[i]
+    leds.wscolors_dict = {"a": "1", "b": "2", "c": "3"}
+    return leds
+
+
+def led_gui(subscribed, capture_log=False):
+    calls = []
+    return SimpleNamespace(capture_log=capture_log, wsled_state_subscribed=subscribed,
+                           cb_wsled_state=calls.append, calls=calls)
+
+
+def test_led_state_string_is_not_built_without_consumers():
+    g = led_gui(subscribed=False)
+    leds = make_wsleds(g)
+    leds.update_wsled_state()
+    assert leds.last_wsled_state == "" and g.calls == []
+
+
+def test_led_state_is_reported_when_it_changes_only():
+    g = led_gui(subscribed=True)
+    leds = make_wsleds(g)
+    leds.update_wsled_state()
+    leds.update_wsled_state()                                 # Same state: nothing to report
+    leds.colors = ["a", "c"]
+    leds.update_wsled_state()
+    assert g.calls == ["1,2", "1,3"]
+
+
+def test_led_state_is_still_built_for_the_capture_log_or_controller_drivers():
+    leds = make_wsleds(led_gui(subscribed=False, capture_log=True))
+    leds.zyngui.write_capture_log = lambda text: None
+    leds.update_wsled_state()
+    assert leds.last_wsled_state == "1,2"
+    leds = make_wsleds(led_gui(subscribed=False), need=True)
+    leds.update_wsled_state()
+    assert leds.last_wsled_state == "1,2"
+
+
+# --- websocket server: the accept loop doesn't wake up to check for a shutdown ---------------------------------------
+def test_accept_loop_with_a_long_poll_interval_accepts_connections(caplog):
+    """The UI starts socketserver's serve_forever with a long poll interval (no idle wakeups): it must serve"""
+    import socketserver
+    server = zynthian_websocket_server(host="127.0.0.1", port=0)
+    threading.Thread(target=socketserver.BaseServer.serve_forever, args=(server, 3600), daemon=True).start()
+    with caplog.at_level(logging.DEBUG):
+        socket.create_connection(("127.0.0.1", server.server_address[1]), timeout=1).close()
+        deadline = time.monotonic() + 2
+        while not any("failed" in r.getMessage() for r in caplog.records) and time.monotonic() < deadline:
+            time.sleep(0.01)
+    assert any("failed" in r.getMessage() for r in caplog.records)  # The connection reached the handler

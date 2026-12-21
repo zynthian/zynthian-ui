@@ -28,6 +28,7 @@ import ffmpeg
 import logging
 import traceback
 import threading
+import socketserver
 import subprocess
 import pyliblo3 as liblo
 from time import sleep
@@ -253,7 +254,7 @@ class zynthian_gui:
         self.websocket_port = zynconf.ServerPort['websocket']
         self.websocket_server = None
         self.websocket_engine_thread = None
-        self.websocket_server_thread = None
+        self.wsled_state_subscribed = False  # Someone is subscribed to the wsled_state feedback: the LED state is generated
         self.websocket_sender_thread = None
         self.websocket_clients = {}
         # Feedback streams clients can subscribe to: {name: function returning the current value (None if no value yet)}
@@ -4119,6 +4120,7 @@ class zynthian_gui:
                         self.websocket_send(client, {name: value})
             if new_dpm:
                 zynthian_gui_config.top.after_idle(self.dpm_feedback_sync, new_dpm)
+            self.wsled_state_sync()
         else:
             unknown = [n for n in streams if n != "*" and n not in self.websocket_feedback_streams]
             if "*" in streams:
@@ -4128,6 +4130,7 @@ class zynthian_gui:
             zynthian_gui_config.top.after_idle(self.screen_state_sync)
             zynthian_gui_config.top.after_idle(self.dpm_feedback_sync)
             self.chain_state_sync()
+            self.wsled_state_sync()
         if unknown:
             self.websocket_send(client, {"error": f"Unknown feedback stream(s): {' '.join(unknown)}. Available: {' '.join(self.websocket_feedback_streams)}"})
         self.websocket_send(client, {"subscriptions": sorted(subs)})
@@ -4141,6 +4144,16 @@ class zynthian_gui:
 
     def websocket_has_subscribers(self, stream):
         return any(stream in subs for subs in list(self.websocket_subscriptions.values()))
+
+    def wsled_state_sync(self):
+        """Generate the LED state string (and send it) only while someone is subscribed to it"""
+        self.wsled_state_subscribed = self.websocket_has_subscribers("wsled_state")
+
+    def cb_wsled_state(self, wsled_state):
+        """Called by the LED thread when the LED state changes: queue it for the sender thread, which blocks until
+        there is something to send. No thread polls the LED state."""
+        if self.wsled_state_subscribed:
+            self.websocket_queue.put(("wsled_state", json.dumps({"wsled_state": wsled_state})))
 
     def websocket_broadcast(self, stream, value):
         """Send the value of a feedback stream to the clients subscribed to it"""
@@ -4496,6 +4509,7 @@ class zynthian_gui:
                 zynthian_gui_config.top.after_idle(self.screen_state_sync)
                 zynthian_gui_config.top.after_idle(self.dpm_feedback_sync)
                 self.chain_state_sync()
+                self.wsled_state_sync()
                 # Release the notes this client left held
                 for key in [k for k in ws_note_chans if k[0] == client['id']]:
                     self.state_manager.zynmidi.note_off(ws_note_chans.pop(key), key[1])
@@ -4553,18 +4567,6 @@ class zynthian_gui:
                 logging.error(f"Error handling browser WebSocket request: {e}")
 
 
-        # Websocket worker thread
-        def worker_thread():
-            # Loop watching wsled state changes, ...
-            if not self.wsleds:
-                return  # Hardware without WS LEDs (e.g. V4): nothing to watch
-            while not self.exit_flag:
-                if self.wsleds.wsled_state_changed:
-                    self.wsleds.wsled_state_changed = False
-                    self.websocket_broadcast("wsled_state", self.wsleds.last_wsled_state)
-                # 50ms sleep keeps CPU overhead at near 0%
-                sleep(0.05)
-
         # Websocket sender thread: sends the queued feedback. Blocks (no CPU) until there is something to send
         def sender_thread():
             while True:
@@ -4581,12 +4583,12 @@ class zynthian_gui:
         self.websocket_server.set_fn_client_left(client_left)
         self.websocket_server.set_fn_new_client(new_client)
         self.websocket_server.set_fn_message_received(message_received)
-        # Without run_forever, the network port remains totally closed!
-        self.websocket_engine_thread = threading.Thread(target=self.websocket_server.run_forever, name="ZynWSEngine", daemon=True)
+        # Without serve_forever, the network port remains totally closed!
+        # Not run_forever(): it uses the default poll interval of 0.5 s, 2 wakeups a second doing nothing (each one takes
+        # the GIL from the other threads) to check a shutdown request that never comes: the process just exits.
+        self.websocket_engine_thread = threading.Thread(target=socketserver.BaseServer.serve_forever,
+                                                        args=(self.websocket_server, 3600), name="ZynWSEngine", daemon=True)
         self.websocket_engine_thread.start()
-        # Worker thread
-        self.websocket_server_thread = threading.Thread(target=worker_thread, name="ZynWSWorker", daemon=True)
-        self.websocket_server_thread.start()
         # Sender thread
         self.websocket_sender_thread = threading.Thread(target=sender_thread, name="ZynWSSender", daemon=True)
         self.websocket_sender_thread.start()
