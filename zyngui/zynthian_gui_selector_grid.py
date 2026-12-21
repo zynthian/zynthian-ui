@@ -24,6 +24,7 @@
 
 import logging
 import tkinter
+import tkinter.font
 from PIL import Image, ImageTk
 
 from zyngui import zynthian_gui_config
@@ -168,10 +169,22 @@ class zynthian_gui_selector_grid(zynthian_gui_base):
             x + 2 * self.BLOCK_WIDTH // 3, y + self.BLOCK_HEIGHT // 2,
             text=node["title"],
             fill=fill,
-            font=self.font,
+            font=self.get_title_font(node["title"]),
             width=self.BLOCK_WIDTH // 2,
             justify=tkinter.CENTER,
             tags=("node", f"node_{idx}", "text"))
+
+    def get_title_font(self, title):
+        """Get the font for a node title, smaller than the default one if its longest word doesn't fit the text width,
+        so a word is never split across lines."""
+        family, size = self.font
+        word = max(title.split(), key=len, default="")
+        if not word:
+            return self.font
+        max_width = self.BLOCK_WIDTH // 2
+        while size > 6 and tkinter.font.Font(family=family, size=size).measure(word) > max_width:
+            size -= 1
+        return (family, size)
 
     def _update_node(self, idx, node):
         node_idx = f"node_{idx}"
@@ -180,7 +193,7 @@ class zynthian_gui_selector_grid(zynthian_gui_base):
             if img:
                 self.canvas.itemconfig(f"{node_idx} && img", image=img)
         if "title" in node:
-            self.canvas.itemconfig(f"{node_idx} && text", text=node["title"])
+            self.canvas.itemconfig(f"{node_idx} && text", text=node["title"], font=self.get_title_font(node["title"]))
 
     def _draw_nodes(self):
         if self.width == 1:

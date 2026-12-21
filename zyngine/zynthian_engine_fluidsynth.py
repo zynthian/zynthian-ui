@@ -25,6 +25,7 @@ import os
 import re
 import copy
 import shutil
+import struct
 import logging
 import oyaml as yaml
 from subprocess import check_output
@@ -210,7 +211,64 @@ class zynthian_engine_fluidsynth(zynthian_engine):
                                       exclude_empty=True, internal_include_empty=False, dirs_only=False)
         # return self.get_bank_filelist(recursion=2)
 
+    @staticmethod
+    def find_moved_soundfont(sf_fpath):
+        """If a soundfont file doesn't exist in its saved path, search it by file name in the soundfont folders.
+        Soundfonts saved in old snapshots could have been moved to a category subfolder.
+
+        sf_fpath : Saved path of the soundfont file
+        Returns : Current path of the soundfont file, or None if it's not needed or not found
+        """
+        if not sf_fpath or not isinstance(sf_fpath, str) or os.path.exists(sf_fpath):
+            return None
+        # Imported here to avoid circular import
+        from zyngine.zynthian_soundfont_index import find_soundfont_file
+        new_fpath = find_soundfont_file(sf_fpath, "sf2")
+        if new_fpath:
+            logging.info(f"Soundfont '{sf_fpath}' moved to '{new_fpath}'")
+        return new_fpath
+
+    @staticmethod
+    def read_sf2_presets(sf_fpath):
+        """Read the preset headers of a SF2 file, without loading it
+
+        sf_fpath : Path of the soundfont file
+        Returns : List of (bank, program, name), sorted by bank & program, like FluidSynth enumerates them
+        """
+        presets = []
+        try:
+            with open(sf_fpath, "rb") as f:
+                riff_id, riff_size, form = struct.unpack("<4sI4s", f.read(12))
+                if riff_id != b"RIFF" or form != b"sfbk":
+                    return presets
+                end = 8 + riff_size
+                while f.tell() < end:
+                    chunk_id, chunk_size = struct.unpack("<4sI", f.read(8))
+                    if chunk_id == b"LIST" and f.read(4) == b"pdta":
+                        list_end = f.tell() + chunk_size - 4
+                        while f.tell() < list_end:
+                            sub_id, sub_size = struct.unpack("<4sI", f.read(8))
+                            if sub_id == b"phdr":
+                                data = f.read(sub_size)
+                                # Records of 38 bytes. The last one is the terminal record (EOP).
+                                for i in range(0, sub_size - 38, 38):
+                                    name, prog, bank = struct.unpack("<20sHH", data[i:i + 24])
+                                    presets.append((bank, prog, name.split(b"\0")[0].decode("latin-1").strip()))
+                                return sorted(presets)
+                            f.seek(sub_size + (sub_size & 1), 1)
+                    elif chunk_id == b"LIST":
+                        f.seek(chunk_size - 4 + (chunk_size & 1), 1)
+                    else:
+                        f.seek(chunk_size + (chunk_size & 1), 1)
+        except Exception as e:
+            logging.error(f"Can't read presets from soundfont '{sf_fpath}' => {e}")
+        return presets
+
     def set_bank(self, processor, bank):
+        # Fix path of moved soundfonts (bank is the processor's bank info => fixed in place)
+        new_fpath = self.find_moved_soundfont(bank[0])
+        if new_fpath:
+            bank[0] = new_fpath
         if os.path.isdir(bank[0]):
             if processor.bank_subdir_info:
                 back_subdir_info = processor.bank_subdir_info
@@ -291,6 +349,12 @@ class zynthian_engine_fluidsynth(zynthian_engine):
         return preset_list
 
     def set_preset(self, processor, preset, preload=False):
+        # Fix path of moved soundfonts (preset is the processor's preset info => fixed in place)
+        new_fpath = self.find_moved_soundfont(preset[3])
+        if new_fpath:
+            if preset[0].startswith(preset[3]):
+                preset[0] = new_fpath + preset[0][len(preset[3]):]
+            preset[3] = new_fpath
         try:
             sfi = self.soundfont_index[preset[3]]
         except:

@@ -1134,7 +1134,9 @@ class zynthian_gui:
                             zynautoconnect.autoconnect()
                             if processor.type =="MIDI Synth":
                                 chain.init_MPE()
-                            self.chain_control(chain_id, processor, force_bank_preset=True, reset=False)
+                            show_presets = self.load_modify_chain_soundfont(processor)
+                            self.chain_control(chain_id, processor, force_bank_preset=True, reset=False,
+                                               show_presets=show_presets)
                         self.state_manager.end_busy("modify_chain")
                 else:
                     # Adding processor to existing chain
@@ -1146,7 +1148,9 @@ class zynthian_gui:
                     processor = self.chain_manager.add_processor(chain_id, engine, slot)
                     if processor:
                         zynautoconnect.autoconnect()
-                        self.chain_control(chain_id, processor, force_bank_preset=True, reset=False)
+                        show_presets = self.load_modify_chain_soundfont(processor)
+                        self.chain_control(chain_id, processor, force_bank_preset=True, reset=False,
+                                           show_presets=show_presets)
                     else:
                         #self.show_screen_reset("root")
                         self.chain_control(chain_id)
@@ -1198,13 +1202,15 @@ class zynthian_gui:
                     zynautoconnect.request_midi_connect(True)
                     if processor and processor.type =="MIDI Synth":
                         chain.init_MPE()
+                    show_presets = self.load_modify_chain_soundfont(processor)
                     self.state_manager.end_busy("modify_chain")
                     self.reset_screen_history()
                     if processor:
                         if processor.eng_code == "CL":
                             self.show_screen("launcher")
                         else:
-                            self.chain_control(chain_id, processor, force_bank_preset=True, reset=True)
+                            self.chain_control(chain_id, processor, force_bank_preset=True, reset=True,
+                                               show_presets=show_presets)
                     else:
                         # Created empty chain
                         self.chain_control(chain_id)
@@ -1226,7 +1232,32 @@ class zynthian_gui:
             # TODO: Offer type selection
             pass
 
-    def chain_control(self, chain_id=None, processor=None, hmode=SCREEN_HMODE_ADD, force_bank_preset=False, reset=True):
+    def load_modify_chain_soundfont(self, processor):
+        """Load the soundfont chosen in the "Sampled Instrument" engine selector (if any) in a new processor
+
+        processor : Processor created for playing the soundfont
+        Returns : True if the user must choose a preset from the soundfont (preset list must be shown)
+        """
+        soundfont = self.modify_chain_status.get("soundfont")
+        if not soundfont or not processor:
+            return False
+        if processor.set_bank_by_info(soundfont["bank_info"]) is False:
+            logging.error(f"Can't load soundfont '{soundfont['path']}'")
+            self.show_info(f"Can't load soundfont '{soundfont['title']}'", 1500)
+            return False
+        processor.load_preset_list()
+        if soundfont["preset_id"]:
+            if processor.set_preset_by_id(soundfont["preset_id"]) is False:
+                logging.error(f"Can't load preset '{soundfont['preset_id']}'")
+                return True
+            return False
+        elif len(processor.preset_list) == 1:
+            processor.set_preset(0)
+            return False
+        return len(processor.preset_list) > 1
+
+    def chain_control(self, chain_id=None, processor=None, hmode=SCREEN_HMODE_ADD, force_bank_preset=False, reset=True,
+                      show_presets=False):
         if chain_id is None:
             chain_id = self.chain_manager.active_chain.chain_id
         else:
@@ -1256,7 +1287,10 @@ class zynthian_gui:
                 self.screens["chain_control"].reset()
                 self.set_current_processor(curproc)
 
-        if self.current_processor and force_bank_preset:
+        if self.current_processor and show_presets:
+            # Bank already selected => preset selector screen
+            screen_name = 'preset'
+        elif self.current_processor and force_bank_preset:
             # If not preset is selected => bank/preset selector screen
             if not self.current_processor.get_preset_name():
                 if len(self.current_processor.get_bank_list()) > 1:

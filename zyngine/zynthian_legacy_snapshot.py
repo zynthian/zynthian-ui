@@ -22,6 +22,7 @@
 #
 # ****************************************************************************
 
+import os
 import logging
 from math import ceil, log, log10
 from json import JSONDecoder, loads
@@ -29,9 +30,50 @@ import base64
 
 from zyngine.zynthian_chain_manager import zynthian_chain_manager
 from zyngine import zynthian_state_manager
+from zyngine.zynthian_engine_fluidsynth import zynthian_engine_fluidsynth
 from zyngui import zynthian_gui_config
 
 SNAPSHOT_SCHEMA_VERSION = 6
+
+# LV2 soundfont players removed from zynthian (FluidPlug & AVL drums). Their soundfonts are in the SF2 collection.
+# Engine key => (LV2 bundle, soundfont path relative to the SF2 directory)
+REMOVED_SF2_PLUGINS = {
+    "JV/AirFont320": ("AirFont320.lv2", "General MIDI/AirFont320.sf2"),
+    "JV/FluidGM": ("FluidGM.lv2", "General MIDI/FluidR3_GM.sf2"),
+    "JV/Fluid Bass": ("FluidBass.lv2", "Bass/FluidBass.sf2"),
+    "JV/Fluid Brass": ("FluidBrass.lv2", "Brass/FluidBrass.sf2"),
+    "JV/Fluid Chromatic Percussion": ("FluidChromPerc.lv2", "Percussion/FluidChromPerc.sf2"),
+    "JV/Fluid Drums": ("FluidDrums.lv2", "Drums/FluidDrums.sf2"),
+    "JV/Fluid Ensemble": ("FluidEnsemble.lv2", "Strings/FluidEnsemble.sf2"),
+    "JV/Fluid Ethnic": ("FluidEthnic.lv2", "Ethnic/FluidEthnic.sf2"),
+    "JV/Fluid Guitars": ("FluidGuitars.lv2", "Guitars/FluidGuitars.sf2"),
+    "JV/Fluid Organs": ("FluidOrgans.lv2", "Organs/FluidOrgans.sf2"),
+    "JV/Fluid Percussion": ("FluidPercussion.lv2", "Percussion/FluidPercussion.sf2"),
+    "JV/Fluid Pianos": ("FluidPianos.lv2", "Pianos/FluidPianos.sf2"),
+    "JV/Fluid Pipes": ("FluidPipes.lv2", "Woodwinds/FluidPipes.sf2"),
+    "JV/Fluid Reeds": ("FluidReeds.lv2", "Woodwinds/FluidReeds.sf2"),
+    "JV/Fluid SoundFX": ("FluidSoundFX.lv2", "Sound FX/FluidSoundFX.sf2"),
+    "JV/Fluid Strings": ("FluidStrings.lv2", "Strings/FluidStrings.sf2"),
+    "JV/Fluid SynthFX": ("FluidSynthFX.lv2", "Synths/FluidSynthFX.sf2"),
+    "JV/Fluid SynthLeads": ("FluidSynthLeads.lv2", "Synths/FluidSynthLeads.sf2"),
+    "JV/Fluid SynthPads": ("FluidSynthPads.lv2", "Synths/FluidSynthPads.sf2"),
+    "JV/Drumkits Percussion": ("AVL_Drumkits_Perc.lv2", "Percussion/AVL_Drumkits_Perc.sf2"),
+    "JV/Black Pearl 4A": ("Black_Pearl_4A.lv2", "Drums/Black_Pearl_4A.sf2"),
+    "JV/Black Pearl 4B": ("Black_Pearl_4B.lv2", "Drums/Black_Pearl_4B.sf2"),
+    "JV/Black Pearl 5": ("Black_Pearl_5.lv2", "Drums/Black_Pearl_5.sf2"),
+    "JV/Red Zeppelin 4": ("Red_Zeppelin_4.lv2", "Drums/Red_Zeppelin_4.sf2"),
+    "JV/Red Zeppelin 5": ("Red_Zeppelin_5.lv2", "Drums/Red_Zeppelin_5.sf2"),
+    # AVL drums plugin: Black Pearl & Red Zeppelin kits are replaced by the closest FluidPlug kits
+    "JV/Black Pearl Drumkit": ("avldrums.lv2", "Drums/Black_Pearl_4A.sf2"),
+    "JV/Black Pearl Drumkit Multi": ("avldrums.lv2", "Drums/Black_Pearl_4A.sf2"),
+    "JV/Red Zeppelin Drumkit": ("avldrums.lv2", "Drums/Red_Zeppelin_4.sf2"),
+    "JV/Red Zeppelin Drumkit Multi": ("avldrums.lv2", "Drums/Red_Zeppelin_4.sf2"),
+    "JV/Blonde Bop Drumkit": ("avldrums.lv2", "Drums/Blonde_Bop.sf2"),
+    "JV/Blonde Bop Drumkit Multi": ("avldrums.lv2", "Drums/Blonde_Bop.sf2"),
+    "JV/Blonde Bop HotRod Drumkit": ("avldrums.lv2", "Drums/Blonde_Bop_HotRod.sf2"),
+    "JV/Blonde Bop HotRod Drumkit Multi": ("avldrums.lv2", "Drums/Blonde_Bop_HotRod.sf2"),
+    "JV/Buskman's Holiday Percussion": ("avldrums.lv2", "Percussion/Buskmans_Holiday.sf2")
+}
 
 
 class zynthian_legacy_snapshot:
@@ -76,7 +118,64 @@ class zynthian_legacy_snapshot:
         for version in range(snapshot["schema_version"], SNAPSHOT_SCHEMA_VERSION):
             logging.info(f"Converting snapshot from schema V{version} to V{version+1}")
             getattr(self, f'version_{version}')()
+        # Not a schema change: it depends on the installed plugins
+        self.replace_removed_sf2_plugins()
         return self.snapshot
+
+    def replace_removed_sf2_plugins(self):
+        """Replace removed LV2 soundfont players by FluidSynth processors, playing the same soundfont & program.
+        Only if the plugin is not installed.
+        """
+        try:
+            chains = self.snapshot["chains"]
+        except (KeyError, TypeError):
+            return
+        lv2_dpath = os.path.join(os.environ['ZYNTHIAN_PLUGINS_DIR'], "lv2")
+        sf2_dpath = os.path.join(os.environ['ZYNTHIAN_DATA_DIR'], "soundfonts", "sf2")
+        replaced = {}  # Soundfont path, indexed by processor id
+        for chain in chains.values():
+            for slot in chain.get("slots", []):
+                for proc_id, eng_code in slot.items():
+                    try:
+                        bundle, sf2_relpath = REMOVED_SF2_PLUGINS[eng_code]
+                    except (KeyError, TypeError):
+                        continue
+                    if os.path.isdir(os.path.join(lv2_dpath, bundle)):
+                        continue
+                    sf2_fpath = os.path.join(sf2_dpath, sf2_relpath)
+                    sf2_fpath = zynthian_engine_fluidsynth.find_moved_soundfont(sf2_fpath) or sf2_fpath
+                    logging.info(f"Replacing removed plugin '{eng_code}' by FluidSynth with '{sf2_fpath}'")
+                    slot[proc_id] = "FS"
+                    replaced[str(proc_id)] = sf2_fpath
+        if not replaced:
+            return
+
+        presets = {}  # Soundfont presets, indexed by soundfont path
+        for zs3 in self.snapshot.get("zs3", {}).values():
+            for proc_id, proc_state in zs3.get("processors", {}).items():
+                try:
+                    sf2_fpath = replaced[str(proc_id)]
+                except KeyError:
+                    continue
+                if sf2_fpath not in presets:
+                    presets[sf2_fpath] = zynthian_engine_fluidsynth.read_sf2_presets(sf2_fpath)
+                # Plugin's program control is the preset index (presets sorted by bank & program)
+                try:
+                    prog_index = int(proc_state["controllers"]["program"]["value"])
+                except (KeyError, TypeError, ValueError):
+                    prog_index = 0
+                fname = os.path.basename(sf2_fpath)
+                proc_state["bank_info"] = [sf2_fpath, None, os.path.splitext(fname)[0], None, fname]
+                proc_state["bank_subdir_info"] = None
+                proc_state["preset_subdir_info"] = None
+                try:
+                    bank, prog, name = presets[sf2_fpath][prog_index]
+                    proc_state["preset_info"] = [f"{sf2_fpath}/{bank:03d}-{prog:03d} {name}",
+                                                 [bank % 128, bank // 128, prog], name.replace('_', ' '), sf2_fpath]
+                except IndexError:
+                    proc_state.pop("preset_info", None)
+                # Plugin controllers don't apply to FluidSynth
+                proc_state["controllers"] = {}
 
     def version_5(self):
         # Convert snapshot schema V5 to V6

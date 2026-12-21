@@ -29,6 +29,7 @@ from time import sleep
 # Zynthian specific modules
 from zyngine import *
 from zyngine import zynthian_lv2
+from zyngine import zynthian_soundfont_index
 from zyngine.zynthian_signal_manager import zynsigman
 from zyngui import zynthian_gui_config
 from zyngui.zynthian_gui_base import zynthian_gui_base
@@ -48,6 +49,22 @@ class zynthian_gui_engine(zynthian_gui_selector):
         "MIDI Tool": "MIDI tool",
         "Audio Generator": "Audio Generator",
         "Special": "Special"
+    }
+
+    # Item type icons, in the "Zynthian Icons" font (fonts/ZynthianIcons). Shown by fontconfig fallback.
+    type_icons = {
+        "sfz": "\uEB00",
+        "sf2": "\uEB01",
+        "gig": "\uEB02",
+        "h2": "\uEB03",
+        "lv2": "\uEB04",
+        "engine": "\uEB05"
+    }
+
+    # Titles for "MIDI Synth" subtypes
+    engine_subtype_title = {
+        "synth": "Synth Instrument",
+        "sampled": "Sampled Instrument"
     }
 
     # Custom layout for GUI engine
@@ -72,6 +89,8 @@ class zynthian_gui_engine(zynthian_gui_selector):
 
     def __init__(self):
         self.proc_type = None
+        self.subtype = None  # "MIDI Synth" subtype: None, "synth" or "sampled"
+        self.soundfont_info = {}  # Info of the listed soundfonts, indexed by key (like engine info)
         self.zsel2 = None
         self.cat_index = 0
         self.engine_cats = None
@@ -216,6 +235,10 @@ class zynthian_gui_engine(zynthian_gui_selector):
         if not eng_code:
             eng_code = self.list_data[self.index][0]
         try:
+            return self.soundfont_info[eng_code]
+        except KeyError:
+            pass
+        try:
             return self.chain_manager.engine_info[eng_code]
         except:
             #logging.warning(f"Can't get info for engine '{eng_code}'")
@@ -231,12 +254,11 @@ class zynthian_gui_engine(zynthian_gui_selector):
 
     def show_details(self, eng_code=None):
         eng_info = self.get_info(eng_code)
-        try:
-            path = zynthian_lv2.engine_type_title[eng_info["TYPE"]]
-        except:
-            path = eng_info["TYPE"]
+        if "SOUNDFONT" not in eng_info and "TYPE" not in eng_info:
+            return
+        path = self.get_type_title()
         if self.engine_cats:
-            path = path + "/" + eng_info["CAT"]
+            path = path + "/" + self.engine_cats[self.cat_index]
         if eng_info:
             description = eng_info["DESCR"].replace("\n", "</p>\n<p>")
             html = f"""<html>
@@ -258,7 +280,16 @@ class zynthian_gui_engine(zynthian_gui_selector):
     def get_engines_by_cat(self):
         self.chain_manager.get_engine_info()
         self.proc_type = self.zyngui.modify_chain_status["type"]
-        self.engines_by_cat = self.chain_manager.filtered_engines_by_cat(self.proc_type, all=self.show_all)
+        if self.proc_type == "MIDI Synth":
+            self.subtype = self.zyngui.modify_chain_status.get("subtype")
+        else:
+            self.subtype = None
+        self.engines_by_cat = self.chain_manager.filtered_engines_by_cat(self.proc_type, all=self.show_all,
+                                                                         subtype=self.subtype)
+        if self.subtype == "sampled":
+            self.add_soundfonts_by_cat()
+        else:
+            self.soundfont_info = {}
         for exclude in ["MI", "MR", "MX"]:
             try:
                 self.engines_by_cat["Other"].pop(exclude)
@@ -285,15 +316,48 @@ class zynthian_gui_engine(zynthian_gui_selector):
             font.configure(size=size)
         self.listbox2.configure(font=(zynthian_gui_config.font_family, size))
 
+    def add_soundfonts_by_cat(self):
+        """Merge soundfonts with the (sampled) engines in engines_by_cat, sorted by title inside each category"""
+        self.soundfont_info = {}
+        sf_index = zynthian_soundfont_index.get_index()
+        # LinuxSampler is listed only if there is some GIG soundfont to play
+        if not any(item["format"] == "gig" for items in sf_index.values() for item in items):
+            for cat_engines in self.engines_by_cat.values():
+                cat_engines.pop("LS", None)
+            for cat in [cat for cat, cat_engines in self.engines_by_cat.items() if not cat_engines]:
+                del self.engines_by_cat[cat]
+        for cat, items in sf_index.items():
+            cat_engines = self.engines_by_cat.get(cat, {})
+            for item in items:
+                key = f"{item['tag']}:{item['path']}"
+                self.soundfont_info[key] = {
+                    "NAME": item["title"],
+                    "TITLE": item["title"],
+                    "ENABLED": True,
+                    "QUALITY": 0,
+                    "COMPLEX": 0,
+                    "DESCR": f"Played by {self.get_engine_name(item['eng_code'])}",
+                    "SOUNDFONT": item
+                }
+                cat_engines[key] = self.soundfont_info[key]
+            self.engines_by_cat[cat] = dict(sorted(cat_engines.items(), key=lambda kv: kv[1]["TITLE"].casefold()))
+        # Sort categories by name, with "Other" at the end
+        other = zynthian_soundfont_index.OTHER_CATEGORY
+        cats = sorted(self.engines_by_cat.keys(), key=lambda c: (c == other, c.casefold()))
+        self.engines_by_cat = {cat: self.engines_by_cat[cat] for cat in cats}
+
+    def get_context_key(self):
+        return f"{self.proc_type}/{self.subtype}#{self.cat_index}"
+
     def recall_context_index(self):
         try:
-            self.index = self.context_index[self.proc_type + "#" + str(self.cat_index)]
+            self.index = self.context_index[self.get_context_key()]
         except:
             self.index = 0
             self.update_context_index()
 
     def update_context_index(self):
-        self.context_index[self.proc_type + "#" + str(self.cat_index)] = self.index
+        self.context_index[self.get_context_key()] = self.index
 
     def build_view(self):
         self.show_all = False
@@ -303,7 +367,7 @@ class zynthian_gui_engine(zynthian_gui_selector):
 
     def hide(self):
         try:
-            self.context_index[self.zyngui.modify_chain_status["type"]] = self.index
+            self.update_context_index()
         except:
             pass
         super().hide()
@@ -321,13 +385,17 @@ class zynthian_gui_engine(zynthian_gui_selector):
             for eng in engines_info:
                 i = len(self.list_data)
                 info = engines_info[eng]
-                if self.show_all:
+                title = info["TITLE"]
+                if self.subtype in ("synth", "sampled"):
+                    # Show the type of each item (soundfont format, LV2 plugin or standalone engine) with an icon
+                    title = f"{self.get_item_icon(eng, info)} {title}"
+                if self.show_all and "SOUNDFONT" not in info:
                     if info["ENABLED"]:
-                        self.list_data.append((eng, i, "\u2612 " + info["TITLE"], info["NAME"]))
+                        self.list_data.append((eng, i, "\u2612 " + title, info["NAME"]))
                     else:
-                        self.list_data.append((eng, i, "\u2610 " + info["TITLE"], info["NAME"]))
+                        self.list_data.append((eng, i, "\u2610 " + title, info["NAME"]))
                 else:
-                    self.list_data.append((eng, i, info["TITLE"], info["NAME"]))
+                    self.list_data.append((eng, i, title, info["NAME"]))
 
         # Display help if no engines are enabled ...
         if len(self.list_data) == 0:
@@ -340,6 +408,30 @@ class zynthian_gui_engine(zynthian_gui_selector):
 
         super().fill_list()
 
+    @staticmethod
+    def get_engine_name(eng_code):
+        try:
+            return zynthian_lv2.engines[eng_code]["NAME"]
+        except (KeyError, TypeError):
+            return eng_code
+
+    @classmethod
+    def get_item_icon(cls, eng, info):
+        """Icon for the type of a listed item: soundfont format, LV2 plugin or standalone engine.
+        Icons are characters of the "Zynthian Icons" font, or the type's short label in brackets if there is no icon."""
+        if "SOUNDFONT" in info:
+            item_type = info["SOUNDFONT"]["format"]
+            tag = info["SOUNDFONT"]["tag"]
+        elif eng.startswith("JV/"):
+            item_type = tag = "lv2"
+        else:
+            item_type = "engine"
+            tag = eng
+        try:
+            return cls.type_icons[item_type]
+        except KeyError:
+            return f"[{tag.upper()}]"
+
     def select(self, index=None, set_zctrl=True):
         super().select(index, set_zctrl)
         self.update_info()
@@ -349,6 +441,12 @@ class zynthian_gui_engine(zynthian_gui_selector):
         if t == 'S':
             if i is not None and self.list_data[i][0]:
                 engine = self.list_data[i][0]
+                if engine in self.soundfont_info:
+                    if not self.show_all:
+                        self.select_soundfont(self.soundfont_info[engine]["SOUNDFONT"])
+                    return
+                # Not a soundfont => forget any soundfont selected before (e.g. going back from MIDI channel screen)
+                self.zyngui.modify_chain_status.pop("soundfont", None)
                 if self.show_all:
                     info = self.chain_manager.engine_info[engine]
                     info['ENABLED'] = not info['ENABLED']
@@ -374,6 +472,12 @@ class zynthian_gui_engine(zynthian_gui_selector):
                 self.show_all = True
                 self.get_engines_by_cat()
                 self.update_list()
+
+    def select_soundfont(self, item):
+        """Add a processor with the engine that plays a soundfont, and load it"""
+        self.zyngui.modify_chain_status["engine"] = item["eng_code"]
+        self.zyngui.modify_chain_status["soundfont"] = item
+        self.zyngui.modify_chain()
 
     def back_action(self):
         if self.show_all:
@@ -516,14 +620,17 @@ class zynthian_gui_engine(zynthian_gui_selector):
 
     # -------------------------------------------------------------------------
 
-    def set_select_path(self):
-        path = ""
+    def get_type_title(self):
+        """Title of the engine type (or subtype) being selected"""
+        if self.subtype in self.engine_subtype_title:
+            return self.engine_subtype_title[self.subtype]
         try:
-            path = zynthian_lv2.engine_type_title[self.zyngui.modify_chain_status["type"]]
-            # chain = self.chain_manager.chains[self.zyngui.modify_chain_status["chain_id"]].get_name()
-            # path = f"{chain}#{path}"
-        except:
-            pass
+            return zynthian_lv2.engine_type_title[self.proc_type]
+        except KeyError:
+            return self.proc_type or ""
+
+    def set_select_path(self):
+        path = self.get_type_title()
         if self.engine_cats:
             path = path + "/" + self.engine_cats[self.cat_index]
         self.select_path.set(path)

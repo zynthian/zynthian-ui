@@ -1617,19 +1617,37 @@ class zynthian_chain_manager:
                 self.zyngines[eng_key].stop()
                 del self.zyngines[eng_key]
 
-    def filtered_engines_by_cat(self, etype, all=False):
+    def filtered_engines_by_cat(self, etype, all=False, subtype=None):
         """Get dictionary of engine info filtered by type and indexed by catagory
             etype: type of engine
             all: include "disabled" engine too
+            subtype: Only for "MIDI Synth" type =>
+                None: all engines
+                "synth": not sampled engines, excluding soundfont players
+                "sampled": sampled engines, all in sampler_category. Soundfont players are excluded,
+                    except those in sampler_rompler_engines.
         """
         result = {}
         if etype in zynthian_lv2.engines_by_type:
-            # Add categories in right order
-            for eng_cat in zynthian_lv2.engine_categories[etype]:
-                result[eng_cat] = {}
+            if subtype == "sampled":
+                engines = {eng_code: info for eng_code, info in zynthian_lv2.engines_by_type[etype].items()
+                           if eng_code in zynthian_lv2.sampler_rompler_engines
+                           or zynthian_lv2.is_sampled_engine(eng_code, info)}
+                result[zynthian_lv2.sampler_category] = {}
+                get_cat = lambda eng_code, info: zynthian_lv2.sampler_category
+            else:
+                engines = zynthian_lv2.engines_by_type[etype]
+                if subtype == "synth":
+                    engines = {eng_code: info for eng_code, info in engines.items()
+                               if eng_code not in zynthian_lv2.rompler_engines
+                               and not zynthian_lv2.is_sampled_engine(eng_code, info)}
+                # Add categories in right order
+                for eng_cat in zynthian_lv2.engine_categories[etype]:
+                    result[eng_cat] = {}
+                get_cat = lambda eng_code, info: info["CAT"]
             # Add engines to each category
-            for eng_code, info in zynthian_lv2.engines_by_type[etype].items():
-                eng_cat = info["CAT"]
+            for eng_code, info in engines.items():
+                eng_cat = get_cat(eng_code, info)
                 if eng_cat in result:
                     hide_if_single_proc = eng_code not in self.single_processor_engines or eng_code not in self.zyngines
                     if (info["ENABLED"] or all) and hide_if_single_proc:

@@ -38,10 +38,15 @@ class zynthian_gui_add_chain(zynthian_gui_selector_grid):
 
     def reset_config(self):
         self.config = [{
-                "title": "Instrument",
+                "title": "Synth Instrument",
                 "icon": "midi_instrument.png",
                 "action": self.zyngui.modify_chain,
-                "action_params": [{"type": "MIDI Synth", "midi_thru": False, "audio_thru": False, "pos": self.pos}]
+                "action_params": [{"type": "MIDI Synth", "subtype": "synth", "midi_thru": False, "audio_thru": False, "pos": self.pos}]
+            }, {
+                "title": "Sampled Instrument",
+                "icon": "midi_instrument.png",
+                "action": self.zyngui.modify_chain,
+                "action_params": [{"type": "MIDI Synth", "subtype": "sampled", "midi_thru": False, "audio_thru": False, "pos": self.pos}]
             }, {
                 "title": "Audio Input",
                 "icon": "microphone.png",
@@ -79,7 +84,7 @@ class zynthian_gui_add_chain(zynthian_gui_selector_grid):
                 "action_params": [{"type": "Audio Effect", "midi_thru": False, "audio_thru": True, "mixbus": True, "pos": self.pos}]
             }]
         if self.zyngui.chain_manager.get_processor_count(eng_code="CL") > 15:
-            self.config[2] = {
+            self.config[3] = {
                 "title": "Clip Launcher\nMax. 16 reached!",
                 "icon": "audio.png",
                 "action": None

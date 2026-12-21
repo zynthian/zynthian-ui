@@ -232,12 +232,65 @@ class zynthian_engine_linuxsampler(zynthian_engine_sfz):
     # ---------------------------------------------------------------------------
 
     @classmethod
+    def _get_gig_preset_list(cls, f, preset_dpath, i=0):
+        """Get the presets (instruments) inside a GIG file
+
+        f : Path of the GIG file
+        preset_dpath : Path of the bank directory (preset names are relative to it)
+        i : Index of the first preset
+        Returns : List of presets
+        """
+        preset_list = []
+        filename, filext = os.path.splitext(f)
+        filename = filename[len(preset_dpath) + 1:]
+        title = filename.replace('_', ' ')
+        engine = filext[1:].lower()
+        # Get instrument list inside each GIG file
+        inslist = ""
+        # Try getting from cache file
+        icache_fpath = f + ".ins"
+        if isfile(icache_fpath):
+            try:
+                with open(icache_fpath, "r") as fh:
+                    inslist = fh.read()
+            except Exception as e:
+                logging.error(f"Can't load instrument cache '{icache_fpath}'")
+        # If not cache, parse soundfont and cache info
+        if not inslist:
+            cmd = ["gigdump", "--instrument-names", f]
+            inslist = check_output(cmd).decode('utf8')
+            try:
+                with open(icache_fpath, "w") as fh:
+                    fh.write(inslist)
+            except Exception as e:
+                logging.error(f"Can't save instrument cache '{icache_fpath}'")
+        # logging.debug(f"INSTRUMENTS IN {f} =>\n{inslist}")
+        ilines = inslist.split('\n')
+        ii = 0
+        for iline in ilines:
+            try:
+                parts = iline.split(")")
+                ititle = parts[1].replace('"', '').strip()
+                l = len(title)
+                if distance(title.lower(), ititle.lower()[0:l]) > int(l/3):
+                    ititle = title + "/" + ititle
+            except:
+                continue
+            preset_list.append([f"{f}#{ii}", i, ititle, engine, f"{filename}{filext}#{ii}"])
+            ii += 1
+            i += 1
+        return preset_list
+
+    @classmethod
     def _get_preset_list(cls, bank):
         logging.info("Getting Preset List for %s" % bank[2])
         i = 0
         preset_list = []
         preset_dpath = bank[0]
-        if os.path.isdir(preset_dpath):
+        if os.path.isfile(preset_dpath) and preset_dpath.lower().endswith(".gig"):
+            # A single GIG file used as bank
+            preset_list = cls._get_gig_preset_list(preset_dpath, os.path.dirname(preset_dpath))
+        elif os.path.isdir(preset_dpath):
             exclude_sfz = re.compile(r"[MOPRSTV][1-9]?l?\.sfz")
             for sd in glob.glob(preset_dpath + "/*"):
                 if os.path.isdir(sd):
@@ -274,43 +327,9 @@ class zynthian_engine_linuxsampler(zynthian_engine_sfz):
                         preset_list.append([f, i, title, engine, "{}{}".format(filename, filext)])
                         i += 1
                     elif filext.lower() == ".gig":
-                        filename = filename[len(preset_dpath) + 1:]
-                        title = filename.replace('_', ' ')
-                        engine = filext[1:].lower()
-                        # Get instrument list inside each GIG file
-                        inslist = ""
-                        # Try getting from cache file
-                        icache_fpath = f + ".ins"
-                        if isfile(icache_fpath):
-                            try:
-                                with open(icache_fpath, "r") as fh:
-                                    inslist = fh.read()
-                            except Exception as e:
-                                logging.error(f"Can't load instrument cache '{icache_fpath}'")
-                        # If not cache, parse soundfont and cache info
-                        if not inslist:
-                            cmd = ["gigdump", "--instrument-names", f]
-                            inslist = check_output(cmd).decode('utf8')
-                            try:
-                                with open(icache_fpath, "w") as fh:
-                                    fh.write(inslist)
-                            except Exception as e:
-                                logging.error(f"Can't save instrument cache '{icache_fpath}'")
-                        # logging.debug(f"INSTRUMENTS IN {f} =>\n{inslist}")
-                        ilines = inslist.split('\n')
-                        ii = 0
-                        for iline in ilines:
-                            try:
-                                parts = iline.split(")")
-                                ititle = parts[1].replace('"', '').strip()
-                                l = len(title)
-                                if distance(title.lower(), ititle.lower()[0:l]) > int(l/3):
-                                    ititle = title + "/" + ititle
-                            except:
-                                continue
-                            preset_list.append([f"{f}#{ii}", i, ititle, engine, f"{filename}{filext}#{ii}"])
-                            ii += 1
-                            i += 1
+                        gig_presets = cls._get_gig_preset_list(f, preset_dpath, i)
+                        preset_list += gig_presets
+                        i += len(gig_presets)
         preset_list.sort(key=lambda x: x[2].casefold())
         return preset_list
 

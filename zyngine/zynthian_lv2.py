@@ -176,6 +176,24 @@ standalone_engine_info = {
     'MD': ["MOD-UI", "MOD-UI - Plugin Host", "Special", "Language", True]
 }
 
+# Soundfont players ("rompler" engines). They are not listed in the "Synth Instrument" or "Sampled Instrument"
+# engine selectors: soundfonts are listed instead, and the right player is started for them.
+# Fabla plays the Hydrogen drumkits. DrMr Sampler plays them too, but only Fabla is used.
+rompler_engines = ("FS", "SF", "LS", "JV/Calf Fluidsynth", "JV/Fabla", "JV/DrMr Sampler")
+# Sampled instruments: engines listed in the "Sampled Instrument" engine selector, all in sampler_category.
+# They are the engines in the "Sampler" category, plus these ones from other categories.
+sampled_engines_extra = ("JV/DrumGizmo", "JV/drumkv1")
+# Soundfont players that are listed anyway in the "Sampled Instrument" engine selector.
+# The UI hides LinuxSampler when there is no GIG soundfont.
+sampler_rompler_engines = ("SF", "FS", "LS", "JV/Fabla")
+sampler_category = "Samplers"
+
+
+def is_sampled_engine(eng_code, info):
+    """Check if an engine is a sampled instrument (soundfont players are not)"""
+    return eng_code not in rompler_engines and (info.get("CAT") == "Sampler" or eng_code in sampled_engines_extra)
+
+
 rpi5_plugins = [
     "http://theusualsuspects.lv2/Osirus",
     "http://theusualsuspects.lv2/OsTIrus",
