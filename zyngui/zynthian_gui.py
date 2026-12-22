@@ -4578,7 +4578,6 @@ class zynthian_gui:
             except Exception as e:
                 logging.error(f"Error handling browser WebSocket request: {e}")
 
-
         # Websocket sender thread: sends the queued feedback. Blocks (no CPU) until there is something to send
         def sender_thread():
             while True:
