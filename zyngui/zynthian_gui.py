@@ -2392,6 +2392,18 @@ class zynthian_gui:
 
         self.show_screen("launcher")
 
+    def cuia_edit_pad(self, params=None):
+        """Edit the pad of the active chain and the selected phrase: the pattern editor for MIDI chains, the audio clip
+        controls for audio clip chains, the options of the main bus.
+
+        Category: screens
+
+        AI Context:
+            Select the chain and the phrase first (e.g. by clicking on the pad in the launcher). Doesn't change the setup.
+        """
+
+        self.screens["mixer"].edit_pad()
+
     def cuia_screen_pattern_editor(self, params=None):
         """Show the pattern editor view.
 

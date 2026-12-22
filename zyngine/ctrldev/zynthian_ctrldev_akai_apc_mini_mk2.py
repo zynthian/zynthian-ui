@@ -1016,7 +1016,7 @@ class zynthian_ctrldev_akai_apc_mini_mk2(zynthian_ctrldev_zynpad, zynthian_ctrld
                     try:
                         self.chain_manager.set_active_chain_by_id(chain.chain_id)
                         self.zynseq.select_phrase(phrase)
-                        zynthian_gui_config.zyngui.screens["mixer"].edit_pad()
+                        self.state_manager.send_cuia("EDIT_PAD")  # Queued: the UI thread opens the editor
                     except Exception as e:
                         logging.warning(f"APC mini mk2: Can't open pad editor => {e}")
                 else:
