@@ -16,8 +16,9 @@
 #
 # The facts of here (the machine class, the host and its version, the hosting epoch, the rules, the record schema)
 # are plugin-qualify's constants: `plugin-qualify here --json` prints them, and the rate and the quantum are jackd's.
-# The store is plugin-db's own (PLUGIN_DB_STORE, else the system one, else the user's); plugin-qualify's sync fills
-# it.
+# The store is plugin-db's system store (/var/lib/plugin-db, asked with --system), the one plugin-qualify's sync
+# service fills with --system; a store named to qualification() is asked instead. plugin-db reads one store per call
+# and its default without --system is the user's (~/.local/state/plugin-db), which holds nothing on a device.
 #
 # A row is addressed as plugin-db addresses it: lv2:<uri> for an LV2 plugin, clap:<id> for a CLAP one (our URL of a
 # CLAP plugin is clap:<path>#<id>).
@@ -106,8 +107,9 @@ class qualification:
         key = (target, rate, quantum)
         if key not in self.answers:
             try:
+                # the system store, which the plugin-qualify-sync service fills (--system), unless a store is named
                 self.answers[key] = plugin_db.query(target, {**self.here, "rate": rate, "quantum": quantum},
-                                                    store=self.store, command=self.command)
+                                                    store=self.store, system=self.store is None, command=self.command)
             except (plugin_db.QueryError, OSError, ValueError) as e:
                 logging.debug(f"plugin-db has no answer for {target} => {e}")
                 self.answers[key] = None
