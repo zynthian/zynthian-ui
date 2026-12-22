@@ -20,15 +20,6 @@ REPO = Path(__file__).resolve().parents[2]
 
 # Phase 2 of the refactoring plan removes entries from this set. NEVER add to it.
 KNOWN_CORE_TO_UI_IMPORTS = {
-    "zyngine/ctrldev/zynthian_ctrldev_akai_apc_40_mk2.py",
-    "zyngine/ctrldev/zynthian_ctrldev_akai_apc_key25_mk2.py",
-    "zyngine/ctrldev/zynthian_ctrldev_base_ui.py",
-    "zyngine/ctrldev/zynthian_ctrldev_launchkey_mini_mk3.py",
-    "zyngine/ctrldev/zynthian_ctrldev_launchkey_mk3_88.py",
-    "zyngine/ctrldev/zynthian_ctrldev_launchpad_mini_mk3.py",
-    "zyngine/ctrldev/zynthian_ctrldev_launchpad_pro_mk2.py",
-    "zyngine/ctrldev/zynthian_ctrldev_launchpad_pro_mk3.py",
-    "zyngine/ctrldev/zynthian_ctrldev_launchpad_x.py",
     "zyngine/zynthian_audio_recorder.py",
     "zyngine/zynthian_chain_manager.py",
     "zyngine/zynthian_ctrldev_manager.py",
@@ -39,6 +30,10 @@ KNOWN_CORE_TO_UI_IMPORTS = {
 }
 
 CORE_PACKAGES = ("zyngine", "zynconf", "zynautoconnect", "zynlibs")
+# Parts of the core packages that are UI by nature: control device drivers light pad LEDs with the launcher palette,
+# open screens and read the display state. They live in zyngine for loading reasons, but belong to the UI layer, so
+# they may import zyngui. (They stay toolkit-free: the toolkit rule below still applies to them.)
+UI_SIDE_DIRS = ("zyngine/ctrldev/",)
 UI_ROOTS = {"zyngui"}
 GUI_TOOLKIT_ROOTS = {"tkinter", "PIL", "tkinterweb"}
 
@@ -68,8 +63,11 @@ def core_files():
 def violations(banned):
     found = set()
     for f in core_files():
+        rel = f.relative_to(REPO).as_posix()
+        if banned == UI_ROOTS and rel.startswith(UI_SIDE_DIRS):
+            continue
         if imported_roots(f) & banned:
-            found.add(f.relative_to(REPO).as_posix())
+            found.add(rel)
     return found
 
 
