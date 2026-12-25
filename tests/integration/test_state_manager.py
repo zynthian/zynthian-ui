@@ -153,6 +153,38 @@ def test_adding_a_slow_update_callback_twice_keeps_one(state_manager):
 
 
 # ---------------------------------------------------------------------------
+# MIDI input
+# ---------------------------------------------------------------------------
+
+def test_zynmidi_read_delivers_split_sysex_once(zyncore):
+    """Each SysEx is delivered once, even when split over 4-byte router chunks."""
+    from types import SimpleNamespace
+    from zyngine.zynthian_state_manager import zynthian_state_manager as StateManager
+
+    message = bytes.fromhex("F0 00 20 1A 16 79 64 03 00 41 F7")
+    payload = bytes((3,)) + message  # idev + message is exactly three chunks
+    words = [int.from_bytes(payload[pos:pos + 4], "big")
+             for pos in range(0, len(payload), 4)] * 2
+    zyncore.set_return("get_zynmidi_num_pending", lambda: len(words))
+
+    def fill(events, count):
+        for idx, word in enumerate(words[:count]):
+            events[idx] = word
+        return count
+
+    zyncore.set_return("read_zynmidi_buffer", fill)
+    seen = []
+    sm = SimpleNamespace(
+        ctrldev_manager=SimpleNamespace(
+            midi_event=lambda idev, ev: seen.append((idev, bytes(ev))) or True),
+        status_midi=False,
+        last_event_flag=False,
+    )
+    StateManager.zynmidi_read(sm)
+    assert seen == [(3, message), (3, message)]
+
+
+# ---------------------------------------------------------------------------
 # ZS3 restore of chain MIDI inputs
 # ---------------------------------------------------------------------------
 

@@ -744,14 +744,16 @@ class zynthian_state_manager:
                 if evhead == 0xF0:
                     # logging.debug(f"RECEIVED SYSEX FROM {izmip}...")
                     sysex_data = bytearray(ev)
+                    terminated = False
                     while i < n:
                         chunk = midi_events[i].to_bytes(4, 'big')
                         sysex_data.extend(chunk)
-                        if 0xF7 in chunk:
-                            break
                         i += 1
+                        if 0xF7 in chunk:
+                            terminated = True
+                            break
                     # This is probably not correct and we should continue reading in the next period
-                    if i == n:
+                    if not terminated:
                         logging.error(f"SysEx message from device {izmip} is not terminated")
                         continue
                     # Crop data until find the 0xF7 mark
